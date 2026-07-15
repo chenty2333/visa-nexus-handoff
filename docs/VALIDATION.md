@@ -100,11 +100,32 @@ accepted implementation revision. This receipt closes only the neutral
 vISA adapter, a Nexus adapter, cross-host execution, host reboot, cryptographic
 authentication, rollback resistance, TEE/KMS behavior, or confidentiality.
 
-## Sixteen-Case Amendment
+## Sixteen-Case Amendment Closure Receipt
 
-The current working revision reopens neutral Stage 0 to add the normative
-`precommit-abort-preserves-uncommitted-effect` schedule. The prior 15-case
-receipt above remains historically valid for revision `339f96fa...`, but it
-does not accept this amendment. The 16-case registry must receive a new clean
-exact-SHA CI run and downloaded-artifact verification before downstream joint
-qualification may cite it.
+The normative `precommit-abort-preserves-uncommitted-effect` amendment closed
+on 2026-07-16 for accepted implementation revision
+`873880c706c01ef25caad755224af266fcb4d43a`.
+
+- GitHub Actions run: `29433027304`, job `87412563666`, conclusion `success`;
+- artifact: `8350187442`, 4,173,087 bytes, expires 2026-07-29;
+- GitHub artifact digest:
+  `sha256:1258853b2491c44c425ec2ffd491aac64f7684e5151bd427ea740ffceba35901`;
+- downloaded bundle ID: `joint-handoff-230e3d86223cdb371b696fed`;
+- downloaded `evidence.json` SHA-256:
+  `6e3f6d1178e4f352a153db9061246e7ff3f39f82dabe49b9514d4035aaa9a811`;
+- abstract registry SHA-256:
+  `aa3c3671eec4cf87e9d09482a7d37619a289719187d9e97756cfe1773d431110`;
+- vISA concrete reference-registry snapshot SHA-256:
+  `4bc9c66bd88659a59407e1d296d8df101c0ada14598e759c66713583501d7485`;
+- refinement-map SHA-256:
+  `5f2136a2dcb63e836194fbbac3561d2a2b577fb28405701eb6a8e4a4048c8f80`;
+- source identity: clean exact revision with `exact_sha_qualified=true`; and
+- downloaded-artifact verification: `joint-tool verify` passed for all 16
+  cases, the mutation corpus, formal logs, exact inventory, and checksums.
+
+The prior 15-case receipt remains historically valid only for revision
+`339f96fa...`. The later commit containing this amendment receipt is
+documentation lineage, not the accepted implementation revision. This receipt
+still closes only the neutral abstract model/oracle/bundle. It does not qualify
+either adapter or add cross-host, host-reboot, cryptographic, rollback,
+TEE/KMS, confidentiality, or production claims.

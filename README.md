@@ -20,11 +20,12 @@ Joint Protocol Stage 0 is implemented:
 - semantic trace replay and a retained mutation corpus; and
 - a fail-closed, exact-file, relocation-safe evidence bundle.
 
-The previously accepted 15-case neutral implementation revision is
-`339f96fa9d081238621fb3fd9c0daf6a6d3eb7e6`. Its pushed CI and downloaded
-artifact passed the same independent verifier. The 16-case amendment is not
-accepted until its own clean exact-SHA CI and downloaded artifact pass. This
-status applies only to the neutral abstract claim described below.
+The accepted 16-case neutral implementation revision is
+`873880c706c01ef25caad755224af266fcb4d43a`. Its pushed CI and downloaded
+artifact passed the same independent verifier. The earlier 15-case receipt
+remains historical evidence for revision `339f96fa...`; downstream
+qualification must cite the 16-case revision. This status applies only to the
+neutral abstract claim described below.
 
 A bundle records `exact_sha_qualified=true` only when the gate runs from a clean
 40-hex Git revision. Pushed CI and downloaded-artifact verification qualify
