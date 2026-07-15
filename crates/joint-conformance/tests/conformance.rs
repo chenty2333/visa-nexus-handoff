@@ -4,9 +4,9 @@ use joint_conformance::{
 };
 
 #[test]
-fn fixed_registry_executes_and_replays_all_fifteen_cases() {
+fn fixed_registry_executes_and_replays_all_sixteen_cases() {
     let registry = load_registry().unwrap();
-    assert_eq!(registry.cases.len(), 15);
+    assert_eq!(registry.cases.len(), 16);
     let traces = execute_all_cases(&registry).unwrap();
     for (definition, trace) in registry.cases.iter().zip(&traces) {
         assert_eq!(trace.registry_sha256, ACCEPTED_REGISTRY_SHA256);

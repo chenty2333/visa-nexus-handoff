@@ -191,6 +191,12 @@ fn evaluate_assertions(
             "committed-effects-quiesced" => {
                 state.committed_effects == state.quiesced_committed_effects
             }
+            "registered-effect-retry-completed" => {
+                state.registered_effects == 1
+                    && state.frozen_registered_effects == 1
+                    && state.frozen_committed_effects == 0
+                    && state.committed_effects == 1
+            }
             "binding-advanced" => state.binding_epoch > 1,
             "blocker-retained" => state.unresolved_tombstones > 0,
             "owner-destination-a" => state.owner == Owner::DestinationA,

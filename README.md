@@ -15,14 +15,16 @@ Joint Protocol Stage 0 is implemented:
 - a bounded TLA+ safety and conditional-progress model;
 - an expected rollback/fork counterexample;
 - a pure Rust executable oracle;
-- a fixed 15-case fault matrix;
+- a fixed 16-case fault matrix, including pre-commit abort preservation of
+  source-local uncommitted work;
 - semantic trace replay and a retained mutation corpus; and
 - a fail-closed, exact-file, relocation-safe evidence bundle.
 
-The accepted neutral implementation revision is
+The previously accepted 15-case neutral implementation revision is
 `339f96fa9d081238621fb3fd9c0daf6a6d3eb7e6`. Its pushed CI and downloaded
-artifact passed the same independent verifier. This status applies only to the
-neutral abstract claim described below.
+artifact passed the same independent verifier. The 16-case amendment is not
+accepted until its own clean exact-SHA CI and downloaded artifact pass. This
+status applies only to the neutral abstract claim described below.
 
 A bundle records `exact_sha_qualified=true` only when the gate runs from a clean
 40-hex Git revision. Pushed CI and downloaded-artifact verification qualify

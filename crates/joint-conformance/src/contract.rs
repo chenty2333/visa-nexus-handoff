@@ -7,9 +7,9 @@ pub const REFINEMENT_MAP_SCHEMA: &str = "visa-nexus-handoff.refinement-map.v1";
 pub const ACCEPTED_WIRE_CONTRACT_SHA256: &str =
     "29d9fff455b1697ef80959b22862668ca7e09c6bf077812362c265013daad040";
 pub const ACCEPTED_REFINEMENT_MAP_SHA256: &str =
-    "f90431a19602695c972dfe8b02f78d623dc74ce2786817fb3af0b18eeee7b48c";
+    "5f2136a2dcb63e836194fbbac3561d2a2b577fb28405701eb6a8e4a4048c8f80";
 pub const VISA_CONCRETE_REGISTRY_SHA256: &str =
-    "de66eff8881531f1854ab62166c17086dec23bf357dbc00882f462bc37ec25f0";
+    "4bc9c66bd88659a59407e1d296d8df101c0ada14598e759c66713583501d7485";
 
 const CLAIM_ID: &str = "bounded-joint-handoff-refinement-v1";
 const VISA_ANALYZED_REVISION: &str = "01692baa8d2b42ac901c3f354753e0208728ae71";
@@ -34,6 +34,7 @@ const CASE_IDS: &[&str] = &[
     "crash-after-freeze-before-seal",
     "stale-destination-prepared-receipt",
     "duplicate-reordered-receipts",
+    "precommit-abort-preserves-uncommitted-effect",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

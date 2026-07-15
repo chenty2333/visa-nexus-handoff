@@ -28,6 +28,8 @@ proof; the immutable cohort identity is the source of recomputation.
 - stale or substituted receipt lineage;
 - effect publication racing the freeze gate;
 - abort racing commit at the authoritative decision service;
+- a destination/preparation failure after freezing source-local uncommitted
+  work, followed by authoritative abort, thaw, and exact work retry;
 - unresolved pre-commit tombstones; and
 - retained post-commit closure that keeps destination authority inactive.
 

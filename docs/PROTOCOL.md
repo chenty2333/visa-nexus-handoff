@@ -103,6 +103,10 @@ Freeze serializes with first external publication. It captures an immutable
 cohort and prevents new registration/publication under the frozen authority.
 Committed effects must be quiesced or classified before readiness; unresolved
 pre-commit tombstones produce `FrozenBlocked` and cannot be committed.
+Registered or prepared work that has not crossed the external publication
+boundary remains reversible until the ownership decision. An abort/thaw must
+restore its ability to run or retry; only a commit may make its cancellation
+irreversible.
 
 After commit, a retained closure is an irreversible cleanup obligation. It
 keeps the destination inactive and cannot turn the decision into abort. A later

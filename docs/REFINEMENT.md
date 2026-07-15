@@ -59,10 +59,10 @@ manifests.
 
 The canonical `specs/joint-handoff/refinement-map.toml` keeps the neutral
 abstract fault registry and the vISA concrete reference registry in separate
-identity and digest domains. Its 15 mappings preserve case ID identity only;
+identity and digest domains. Its 16 mappings preserve case ID identity only;
 they do not claim identical internal traces, terminal encodings, or adapter
 qualification. The supplemental post-commit retained-tombstone recovery case
-is a concrete extension and is non-normative to the 15-case abstract registry.
+is a concrete extension and is non-normative to the 16-case abstract registry.
 
 ## Qualification Levels
 

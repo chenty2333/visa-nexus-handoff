@@ -9,7 +9,7 @@ scripts/gate.sh --artifact-root target/stage0-evidence
 The gate runs:
 
 1. workspace `rustfmt`, Clippy with warnings denied, and all locked tests;
-2. fixed-registry validation and all 15 deterministic schedules;
+2. fixed-registry validation and all 16 deterministic schedules;
 3. 128 property schedules over arbitrary bounded event sequences;
 4. the 10-case semantic trace mutation corpus;
 5. TLC safety, conditional progress, and expected rollback counterexample;
@@ -99,3 +99,12 @@ accepted implementation revision. This receipt closes only the neutral
 `bounded-joint-handoff-refinement-v1` model/oracle/bundle. It does not qualify a
 vISA adapter, a Nexus adapter, cross-host execution, host reboot, cryptographic
 authentication, rollback resistance, TEE/KMS behavior, or confidentiality.
+
+## Sixteen-Case Amendment
+
+The current working revision reopens neutral Stage 0 to add the normative
+`precommit-abort-preserves-uncommitted-effect` schedule. The prior 15-case
+receipt above remains historically valid for revision `339f96fa...`, but it
+does not accept this amendment. The 16-case registry must receive a new clean
+exact-SHA CI run and downloaded-artifact verification before downstream joint
+qualification may cite it.

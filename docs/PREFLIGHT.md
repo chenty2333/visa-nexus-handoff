@@ -10,6 +10,7 @@ Stop the composition rather than weaken it if any implementation requires:
 copy or maintain another side's ownership ledger                 => stop
 thaw without a durable exact OwnershipAbortReceipt               => stop
 activate before exact effect closure and vISA source fence       => stop
+irreversibly discard uncommitted work before ownership commit   => stop
 claim rollback safety without a non-equivocating freshness root  => stop
 ```
 
@@ -31,6 +32,8 @@ The hypothesis is falsified by any accepted trace with:
 - destination activation before source closure;
 - conflicting abort and commit decisions;
 - commit through an unresolved pre-commit blocker; or
+- a pre-commit abort that cannot resume or retry the exact source-local
+  uncommitted work frozen for that handoff; or
 - stale issuer, handoff, lease, scope, registry, freeze, destination, or parent
   receipt lineage accepted with side effects.
 

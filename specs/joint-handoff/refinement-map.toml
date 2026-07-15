@@ -13,16 +13,16 @@ status = "pre-implementation-analysis-only"
 identity_domain = "neutral-abstract-fault-registry"
 schema = "visa-nexus-handoff.fault-matrix.v1"
 source_path = "specs/joint-handoff/fault-matrix.toml"
-sha256 = "4cd85c9aea5178d62f281179157cbded70ce9377e65bcffc667fa7929f281436"
-case_count = 15
+sha256 = "aa3c3671eec4cf87e9d09482a7d37619a289719187d9e97756cfe1773d431110"
+case_count = 16
 normative = true
 
 [concrete_registry]
 identity_domain = "visa-concrete-reference-registry"
 schema = "visa-joint-handoff-case-registry.v1"
 source_path = "crates/testing/visa-conformance/src/joint_handoff/model.rs::JOINT_HANDOFF_CASE_DEFINITIONS"
-sha256 = "de66eff8881531f1854ab62166c17086dec23bf357dbc00882f462bc37ec25f0"
-case_count = 15
+sha256 = "4bc9c66bd88659a59407e1d296d8df101c0ada14598e759c66713583501d7485"
+case_count = 16
 source_status = "reference-registry-snapshot-not-adapter-qualified"
 
 [[case_mapping]]
@@ -98,6 +98,11 @@ relation = "case-id-identity"
 [[case_mapping]]
 abstract_case_id = "duplicate-reordered-receipts"
 concrete_case_id = "duplicate-reordered-receipts"
+relation = "case-id-identity"
+
+[[case_mapping]]
+abstract_case_id = "precommit-abort-preserves-uncommitted-effect"
+concrete_case_id = "precommit-abort-preserves-uncommitted-effect"
 relation = "case-id-identity"
 
 [[concrete_extension]]

@@ -1,6 +1,6 @@
 schema = "visa-nexus-handoff.fault-matrix.v1"
 claim_id = "bounded-joint-handoff-refinement-v1"
-expected_count = 15
+expected_count = 16
 normative = true
 description = "Fixed bounded schedules for the neutral vISA/Nexus handoff composition."
 
@@ -324,3 +324,26 @@ assertions = [
   "has-rejection:decision-unknown", "has-rejection:decision-conflict",
 ]
 forbidden = ["duplicate closure revision", "conflicting terminal decision accepted"]
+
+[[case]]
+id = "precommit-abort-preserves-uncommitted-effect"
+title = "Authoritative pre-commit abort preserves source-local uncommitted work"
+terminal = "source-thawed"
+events = [
+  "register-effect", "prepare-intent-a", "begin-freeze",
+  "quiesce-committed", "issue-freeze-receipt", "prepare-destination-b",
+  "decide-abort", "query-decision", "thaw-current-abort",
+  "commit-effect-current-binding",
+]
+expected = [
+  "applied", "applied", "applied", "idempotent", "applied",
+  "rejected:destination-mismatch", "applied", "applied", "applied", "applied",
+]
+assertions = [
+  "all-invariants", "source-active", "destination-inactive", "decision-abort",
+  "gate-open", "registered-effect-retry-completed",
+]
+forbidden = [
+  "pre-decision cancellation becomes permanent after abort",
+  "resumed source loses a registered uncommitted effect",
+]

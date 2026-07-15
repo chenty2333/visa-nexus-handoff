@@ -57,7 +57,14 @@ trap cleanup EXIT HUP INT TERM
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
-cargo run --locked -p joint-tool -- registry
+registry_summary=$(cargo run --locked -p joint-tool -- registry)
+printf '%s\n' "$registry_summary"
+registry_digest=${registry_summary#registry=}
+registry_digest=${registry_digest%% *}
+printf '%s\n' "$registry_digest" | grep -Eq '^[0-9a-f]{64}$' || {
+    echo "joint-tool emitted an invalid registry summary: $registry_summary" >&2
+    exit 2
+}
 
 TLC_WORKERS=${TLC_WORKERS:-auto} \
     specs/joint-handoff/check.sh "$formal_root"
@@ -70,4 +77,4 @@ cargo run --locked -p joint-tool -- verify "$artifact_root"
 
 printf 'JOINT_STAGE0_RESULT PASS artifact_root=%s registry=%s\n' \
     "$artifact_root" \
-    4cd85c9aea5178d62f281179157cbded70ce9377e65bcffc667fa7929f281436
+    "$registry_digest"

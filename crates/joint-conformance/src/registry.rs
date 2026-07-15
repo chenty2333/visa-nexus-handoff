@@ -7,9 +7,9 @@ use crate::{ConformanceError, Result, sha256};
 
 pub const REGISTRY_SCHEMA: &str = "visa-nexus-handoff.fault-matrix.v1";
 pub const CLAIM_ID: &str = "bounded-joint-handoff-refinement-v1";
-pub const EXPECTED_CASE_COUNT: usize = 15;
+pub const EXPECTED_CASE_COUNT: usize = 16;
 pub const ACCEPTED_REGISTRY_SHA256: &str =
-    "4cd85c9aea5178d62f281179157cbded70ce9377e65bcffc667fa7929f281436";
+    "aa3c3671eec4cf87e9d09482a7d37619a289719187d9e97756cfe1773d431110";
 
 const REGISTRY_TEXT: &str = include_str!("../../../specs/joint-handoff/fault-matrix.toml");
 
