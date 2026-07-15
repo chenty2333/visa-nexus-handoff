@@ -1,5 +1,6 @@
 mod bundle;
 mod contract;
+mod nexus_native;
 mod registry;
 mod trace;
 
@@ -9,6 +10,7 @@ pub use contract::{
     VISA_CONCRETE_REGISTRY_SHA256, WireContract, load_refinement_map, load_wire_contract,
     parse_refinement_map, parse_wire_contract,
 };
+pub use nexus_native::*;
 pub use registry::{ACCEPTED_REGISTRY_SHA256, CaseDefinition, FaultRegistry, load_registry};
 pub use trace::{
     CaseTrace, MutationReport, execute_all_cases, execute_case, run_mutation_suite,

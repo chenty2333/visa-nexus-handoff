@@ -97,6 +97,29 @@ generation, or freeze generation may advance where the operation permits it,
 but changing a signer incarnation requires abandoning that reservation and
 starting a new handoff.
 
+## Nexus Native v1 Projection
+
+`specs/joint-handoff/nexus-native-v1-refinement.toml` freezes the deterministic
+field-level projection from the Nexus native-v1 JSON Lines protocol into this
+neutral protocol. Each retained request and response is one bounded canonical
+LF-terminated line. The verifier recomputes the request, tagged-payload, receipt,
+parent-chain, identity-domain, and complete freeze-context bindings rather than
+trusting adapter summaries.
+
+Successful native receipts form one contiguous chain from sequence one. An
+exact request replay must return byte-identical response bytes; reusing a
+request ID with different canonical bytes must fail without a receipt or state
+transition. Timeout or EOF after a request may have been written is
+`OutcomeUnknown`, so the source remains frozen pending exact replay or a
+chain-bound observation.
+
+Native `NativePrepareIntent` and `NativeOwnershipDecision` values are projections
+of separately verified typed ownership receipts. A native query is observation
+only, and neither a query nor an integrity-only native checksum can mint an
+ownership decision or neutral authority receipt. Native-v1 retained status,
+service/process rebind, and process replacement do not satisfy the neutral
+recovery obligations; they fail closed and keep destination activation blocked.
+
 ## Freeze and Closure
 
 Freeze serializes with first external publication. It captures an immutable

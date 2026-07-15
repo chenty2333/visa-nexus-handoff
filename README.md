@@ -82,3 +82,9 @@ cross-host execution, host-reboot recovery, cryptographic receipt verification,
 an implemented rollback-resistant log, TEE/KMS integration, confidentiality,
 or vISA Stage 5 completion. See [PREFLIGHT.md](docs/PREFLIGHT.md) and
 [VALIDATION.md](docs/VALIDATION.md).
+
+The bundled Nexus native-v1 refinement contract freezes an independently
+recomputable field mapping, not adapter qualification or ownership authority.
+Its registry remains exactly 16 normative cases plus one non-normative
+supplemental case; unsupported service/process rebind and retained recovery fail
+closed instead of narrowing that population.

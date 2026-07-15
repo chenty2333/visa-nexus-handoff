@@ -28,9 +28,13 @@ fn bundle_is_relocatable_and_fail_closed_under_structural_mutations() {
     assert!(verify_bundle(&relocated, PublicationMode::Published).is_err());
     fs::write(&upstreams, &original).unwrap();
 
-    for contract in
-        ["inputs/joint-handoff-wire-v1.md", "inputs/wire-v1.toml", "inputs/refinement-map.toml"]
-    {
+    for contract in [
+        "inputs/joint-handoff-wire-v1.md",
+        "inputs/wire-v1.toml",
+        "inputs/refinement-map.toml",
+        "inputs/nexus-native-v1-refinement.toml",
+        "inputs/nexus-native-v1-refinement.md",
+    ] {
         let path = relocated.join(contract);
         let original = fs::read(&path).unwrap();
         fs::write(&path, b"replacement contract input\n").unwrap();

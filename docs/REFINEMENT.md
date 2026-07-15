@@ -64,11 +64,29 @@ they do not claim identical internal traces, terminal encodings, or adapter
 qualification. The supplemental post-commit retained-tombstone recovery case
 is a concrete extension and is non-normative to the 16-case abstract registry.
 
+The canonical `specs/joint-handoff/nexus-native-v1-refinement.toml` and its
+companion Markdown freeze a separate field-level projection from the Nexus
+native-v1 JSON Lines boundary. The verifier independently recomputes canonical
+request, payload, receipt, identity, and context digests from retained raw
+exchanges. Native finite `u64` bindings remain native bindings; neutral SHA-256
+digests are recomputed from retained neutral manifests rather than promoted from
+those values.
+
+This projection consumes externally verified ownership receipts. Native
+requests, responses, queries, and integrity-only receipt hashes cannot create an
+abort or commit decision, so the neutral artifact does not become an ownership
+truth source. The registry remains exactly 16 normative cases plus one
+non-normative supplemental case. Native v1 has no service-rebind operation or
+retained-tombstone recovery operation, and process replacement loses its
+in-memory Registry; those capabilities therefore fail closed and leave the
+adapter unqualified rather than deleting or silently passing their cases.
+
 ## Qualification Levels
 
 ```text
 neutral Stage 0 model/oracle passes
   != vISA adapter refined
+  != Nexus native-v1 field mapping verified
   != Nexus adapter refined
   != exact-SHA joint system cell
   != cross-host or confidential continuity

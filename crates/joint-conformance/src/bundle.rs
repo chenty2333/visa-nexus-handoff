@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ACCEPTED_REGISTRY_SHA256, ConformanceError, Result,
     contract::{refinement_map_bytes, wire_contract_bytes},
-    execute_all_cases, is_sha256, load_refinement_map, load_registry, load_wire_contract,
-    parse_refinement_map, parse_wire_contract,
+    execute_all_cases, is_sha256, load_nexus_native_v1_refinement, load_refinement_map,
+    load_registry, load_wire_contract, nexus_native_v1_refinement_bytes,
+    parse_nexus_native_v1_refinement, parse_refinement_map, parse_wire_contract,
     registry::registry_bytes,
     run_mutation_suite, sha256,
     trace::{CaseTrace, MUTATION_SCHEMA, MutationReport, verify_mutation_report},
@@ -38,6 +39,11 @@ const FIXED_INPUT_BYTES: &[(&str, &[u8])] = &[
     ),
     ("inputs/wire-v1.toml", wire_contract_bytes()),
     ("inputs/refinement-map.toml", refinement_map_bytes()),
+    ("inputs/nexus-native-v1-refinement.toml", nexus_native_v1_refinement_bytes()),
+    (
+        "inputs/nexus-native-v1-refinement.md",
+        include_bytes!("../../../specs/joint-handoff/nexus-native-v1-refinement.md"),
+    ),
     ("formal/JointHandoff.tla", include_bytes!("../../../specs/joint-handoff/JointHandoff.tla")),
     (
         "formal/JointHandoffSafetyMC.cfg",
@@ -75,6 +81,11 @@ const REPOSITORY_INPUTS: &[(&str, &str)] = &[
     ("specs/joint-handoff/joint-handoff-wire-v1.md", "inputs/joint-handoff-wire-v1.md"),
     ("specs/joint-handoff/wire-v1.toml", "inputs/wire-v1.toml"),
     ("specs/joint-handoff/refinement-map.toml", "inputs/refinement-map.toml"),
+    (
+        "specs/joint-handoff/nexus-native-v1-refinement.toml",
+        "inputs/nexus-native-v1-refinement.toml",
+    ),
+    ("specs/joint-handoff/nexus-native-v1-refinement.md", "inputs/nexus-native-v1-refinement.md"),
     ("specs/joint-handoff/JointHandoff.tla", "formal/JointHandoff.tla"),
     ("specs/joint-handoff/JointHandoffSafetyMC.cfg", "formal/JointHandoffSafetyMC.cfg"),
     ("specs/joint-handoff/JointHandoffProgressMC.cfg", "formal/JointHandoffProgressMC.cfg"),
@@ -176,6 +187,7 @@ pub fn publish_bundle(
 ) -> Result<()> {
     load_wire_contract()?;
     load_refinement_map()?;
+    load_nexus_native_v1_refinement()?;
     prepare_empty_root(artifact_root)?;
     write_new(artifact_root, INCOMPLETE_FILE, INCOMPLETE_CONTENT)?;
 
@@ -355,6 +367,10 @@ fn validate_expected_artifact_population(
         .get("inputs/refinement-map.toml")
         .ok_or_else(|| ConformanceError::new("bundled refinement map is missing"))?;
     parse_refinement_map(refinement_map)?;
+    let nexus_native_refinement = artifacts
+        .get("inputs/nexus-native-v1-refinement.toml")
+        .ok_or_else(|| ConformanceError::new("bundled Nexus native-v1 refinement is missing"))?;
+    parse_nexus_native_v1_refinement(nexus_native_refinement)?;
     if artifacts
         .get("toolchain/tla2tools-227f61b.jar")
         .is_none_or(|bytes| sha256(bytes) != TLA_JAR_SHA256)

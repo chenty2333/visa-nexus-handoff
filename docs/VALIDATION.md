@@ -35,8 +35,8 @@ different counterexample fails the gate.
 
 A bundle contains:
 
-- exact upstream/contract pins, canonical wire contract, refinement map, and
-  the accepted fault registry;
+- exact upstream/contract pins, canonical wire contract, refinement map, Nexus
+  native-v1 field-level contract, and the accepted fault registry;
 - the normative TLA+ module/configurations and raw logs;
 - the vendored TLC JAR, upstream provenance, import record, checksum, and
   license;
@@ -56,6 +56,27 @@ The verifier replays each raw event through the model and recomputes every
 transition, failure-atomic rejection, invariant, terminal state, and assertion.
 It does not trust pass booleans or classification counts. It is independent of
 publisher summaries, not an organizationally independent implementation.
+
+## Nexus Native v1 Lane
+
+The exact-file bundle includes
+`specs/joint-handoff/nexus-native-v1-refinement.toml` and its companion Markdown.
+The accepted machine-contract SHA-256 is
+`65996fb941771e93f7eb2d8e4a96bf244903da1956f0491d7534d3b05319a478`;
+the canonical loader and focused test independently recompute that value.
+The strict parser rejects any change to the accepted schema, mapping population,
+16 normative plus one supplemental registry boundary, or unsupported-capability
+set. Focused transcript tests recompute canonical JSON Lines, the request/payload
+and contiguous receipt chain, domain-separated identity projections, complete
+freeze context, exact replay, and failure-atomic request-ID conflict behavior.
+The bundle mutation test also replaces each native-v1 contract input before and
+after relocation and requires verification to fail closed.
+
+This lane proves only conformance to the frozen mapping. It does not qualify a
+Nexus adapter, authenticate the peer process, or make native receipts ownership
+truth. The normative service-rebind case and non-normative retained-tombstone
+recovery case remain unsupported by native v1; process replacement, retained
+status, timeout, and EOF therefore cannot produce a neutral authority receipt.
 
 ## Bootstrap Receipt
 
