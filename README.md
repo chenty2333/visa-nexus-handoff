@@ -19,6 +19,11 @@ Joint Protocol Stage 0 is implemented:
 - semantic trace replay and a retained mutation corpus; and
 - a fail-closed, exact-file, relocation-safe evidence bundle.
 
+The accepted neutral implementation revision is
+`339f96fa9d081238621fb3fd9c0daf6a6d3eb7e6`. Its pushed CI and downloaded
+artifact passed the same independent verifier. This status applies only to the
+neutral abstract claim described below.
+
 A bundle records `exact_sha_qualified=true` only when the gate runs from a clean
 40-hex Git revision. Pushed CI and downloaded-artifact verification qualify
 that exact neutral revision; real vISA and Nexus adapter refinement remain

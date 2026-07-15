@@ -76,3 +76,26 @@ bundle correctly recorded `revision=unversioned-local-tree` and
 An exact Stage 0 revision closes only after a clean commit, pushed CI,
 downloaded artifact verification, and a recorded closure receipt. No neutral
 result claims real vISA/Nexus integration.
+
+## Exact-SHA Closure Receipt
+
+Neutral Stage 0 closed on 2026-07-15 for accepted implementation revision
+`339f96fa9d081238621fb3fd9c0daf6a6d3eb7e6`.
+
+- GitHub Actions run: `29422551922`, job `87376478218`, conclusion `success`;
+- artifact: `8345848427`, 4,171,410 bytes, expires 2026-07-29;
+- GitHub artifact digest:
+  `sha256:add28f0570070c20e90773731677f55ca4d528e7c6252f72a6b6a3d6b24cf38b`;
+- downloaded bundle ID: `joint-handoff-7560980aaf2de126a176d03c`;
+- downloaded `evidence.json` SHA-256:
+  `33b2e4f246c71799054f5a0c913e51ccace2603e0a0db6587a411a5e55cb2cc2`;
+- abstract registry SHA-256:
+  `4cd85c9aea5178d62f281179157cbded70ce9377e65bcffc667fa7929f281436`;
+- source identity: clean exact revision with `exact_sha_qualified=true`; and
+- downloaded-artifact verification: `joint-tool verify` passed.
+
+The later commit containing this receipt is documentation lineage, not the
+accepted implementation revision. This receipt closes only the neutral
+`bounded-joint-handoff-refinement-v1` model/oracle/bundle. It does not qualify a
+vISA adapter, a Nexus adapter, cross-host execution, host reboot, cryptographic
+authentication, rollback resistance, TEE/KMS behavior, or confidentiality.
