@@ -1,0 +1,7 @@
+/.git/
+/target/
+/.ci-artifacts/
+**/*.old
+specs/joint-handoff/states/
+specs/joint-handoff/*_TTrace_*.bin
+specs/joint-handoff/*_TTrace_*.tla

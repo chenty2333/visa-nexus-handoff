@@ -1,0 +1,39 @@
+schema = "visa-nexus-handoff.upstreams.v1"
+
+[[upstream]]
+name = "vISA"
+repository = "https://github.com/chenty2333/vISA"
+analyzed_revision = "01692baa8d2b42ac901c3f354753e0208728ae71"
+analyzed_tree = "2be1356ca2cb5a01dc978668a2f76ea355f8e281"
+role = "portable semantic handoff and authority lifecycle"
+runtime_dependency = false
+
+[[upstream]]
+name = "Nexus"
+repository = "https://github.com/chenty2333/Nexus"
+analyzed_revision = "7829e609b3d770b684316a30170a7412faa62f9b"
+analyzed_tree = "ad294cc7e9c56093378b94266f0a678e77381917"
+role = "kernel-enforced descendant-effect closure model"
+runtime_dependency = false
+
+[qualification]
+kind = "analyzed-baseline"
+note = "These revisions anchor the preflight analysis. They are not live path dependencies or production integration claims."
+
+[[contract_input]]
+name = "vISA Feature 009 data model"
+source_status = "local-pre-implementation-snapshot"
+source_path = "specs/009-joint-handoff-refinement/data-model.md"
+sha256 = "5337f7822261489b3002641c3e8800aaaddd74f9eeeaecf7f3dcd202fc5c9139"
+
+[[contract_input]]
+name = "vISA Feature 009 wire review contract"
+source_status = "local-pre-implementation-snapshot"
+source_path = "specs/009-joint-handoff-refinement/contracts/joint-handoff-wire-v1.md"
+sha256 = "8ba8045ff8ae1b73468c75f6098209d94032f83b1717aaaffa6ca2c6460237ac"
+
+[[contract_input]]
+name = "vISA Feature 009 specification"
+source_status = "local-pre-implementation-snapshot"
+source_path = "specs/009-joint-handoff-refinement/spec.md"
+sha256 = "f8b70ea93bdaf9115f04f23db2c893c7aff2ba636ca19288895e2d0ac7067688"

@@ -1,0 +1,13 @@
+{
+  "schema": "visa-nexus-handoff.tool-import.v1",
+  "source_repository": "https://github.com/chenty2333/Nexus",
+  "source_revision": "7829e609b3d770b684316a30170a7412faa62f9b",
+  "source_path": "third_party/tlaplus/1.8.0-227f61b",
+  "jar": "tla2tools-227f61b.jar",
+  "jar_sha256": "33de7da9ce1b7fffb9d1c184021178dbb051747be48504e65c584c423721a32e",
+  "jar_bytes": 4357904,
+  "tlc_version": "2026.07.09.134028",
+  "tlc_revision": "227f61b",
+  "copy_kind": "byte-for-byte",
+  "runtime_dependency_on_source_repository": false
+}

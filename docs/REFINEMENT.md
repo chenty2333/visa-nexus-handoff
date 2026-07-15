@@ -1,0 +1,75 @@
+# Refinement Obligations
+
+The neutral model is not linked to either upstream crate graph. A real adapter
+qualifies only by preserving the following observable transitions and evidence.
+
+## vISA Adapter
+
+The vISA side must:
+
+- durably project reservation, freeze, prepared, decision, and thaw/closure
+  receipt digests without becoming a second ownership ledger;
+- bind snapshot ID/integrity, journal position, source state, component,
+  profile, prepared authority/binding, destination state, effect cohort, and
+  joint mapping before `PreparedFrozen`;
+- require exact typed abort evidence before projecting abort/resume;
+- keep source admission closed on unknown or commit;
+- require terminal source closure before destination activation; and
+- leave existing Stage 1-4 canonical wire shapes and registries unchanged.
+
+## Nexus Adapter
+
+The Nexus side must:
+
+- create a crash-stable freeze token bound to the prior ownership reservation;
+- serialize freeze with registration and first external publication on one
+  linearization gate;
+- retain immutable scope/cohort identity across service crash/rebind;
+- reject stale binding, registry, scope, authority, and freeze generations
+  before mutation;
+- preserve reversible work until an abort/commit decision;
+- implement idempotent thaw, close, query, and closure progress; and
+- make close irreversible after commit while retaining unresolved cleanup
+  obligations rather than fabricating closure.
+
+The neutral coordinator never selects Nexus leaf-close order or reads its
+internal reverse indexes.
+
+## Ownership Service
+
+The ownership service must:
+
+- reserve before local freeze;
+- seal one exact prepared binding set;
+- choose one immutable abort or commit decision;
+- retain terminal history for late/conflicting messages;
+- return authoritative state after lost acknowledgement; and
+- supply an external non-equivocation/freshness basis for any future rollback
+  claim.
+
+Absence from a lookup is not proof that a prior commit never occurred.
+
+## Evidence Mapping
+
+The handoff root maps a vISA continuity unit and operation cohort to a Nexus
+scope and effect cohort. It never maps the whole handoff to one singular effect.
+Per-operation records may refine one logical operation to multiple native
+effects. Counts remain display indexes and are recomputed from retained
+manifests.
+
+The canonical `specs/joint-handoff/refinement-map.toml` keeps the neutral
+abstract fault registry and the vISA concrete reference registry in separate
+identity and digest domains. Its 15 mappings preserve case ID identity only;
+they do not claim identical internal traces, terminal encodings, or adapter
+qualification. The supplemental post-commit retained-tombstone recovery case
+is a concrete extension and is non-normative to the 15-case abstract registry.
+
+## Qualification Levels
+
+```text
+neutral Stage 0 model/oracle passes
+  != vISA adapter refined
+  != Nexus adapter refined
+  != exact-SHA joint system cell
+  != cross-host or confidential continuity
+```

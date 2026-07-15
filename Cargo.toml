@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/joint-model",
+    "crates/joint-conformance",
+    "crates/joint-tool",
+]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.95"
+
+[workspace.dependencies]
+joint-conformance = { path = "crates/joint-conformance" }
+joint-model = { path = "crates/joint-model" }
+proptest = "1.7"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+toml = "0.9"

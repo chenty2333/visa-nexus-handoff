@@ -1,0 +1,76 @@
+# vISA/Nexus Joint Handoff Artifact
+
+This repository is the neutral composition artifact for a bounded handoff
+between vISA portable state continuity, a durable ownership decision service,
+and a Nexus-style descendant-effect closure boundary.
+
+It owns the joint handshake, refinement obligations, fixed fault registry, and
+evidence semantics. It does not own either upstream state machine or copy an
+upstream ownership ledger.
+
+## Status
+
+Joint Protocol Stage 0 is implemented:
+
+- a bounded TLA+ safety and conditional-progress model;
+- an expected rollback/fork counterexample;
+- a pure Rust executable oracle;
+- a fixed 15-case fault matrix;
+- semantic trace replay and a retained mutation corpus; and
+- a fail-closed, exact-file, relocation-safe evidence bundle.
+
+A bundle records `exact_sha_qualified=true` only when the gate runs from a clean
+40-hex Git revision. Pushed CI and downloaded-artifact verification qualify
+that exact neutral revision; real vISA and Nexus adapter refinement remain
+separate downstream gates, not claims of this repository.
+
+## Protocol Shape
+
+```text
+OwnedSource
+  -> PrepareIntent
+  -> Freezing
+  -> FreezeReady | FrozenBlocked
+  -> DestinationPrepared
+  -> PreparedFrozen
+      -> AbortDecided -> Thawed -> SourceActive
+      -> CommitDecided
+           -> SourceClosed -> DestinationActive
+           -> ClosureRetained -> SourceClosed -> DestinationActive
+```
+
+Unknown ownership outcome always remains frozen. A commit decision transfers
+ownership but does not activate the destination. Only exact source-closure
+evidence permits activation.
+
+## Run
+
+Prerequisites are Java and the pinned Rust toolchain. TLC itself is vendored and
+checked byte-for-byte.
+
+```sh
+scripts/gate.sh
+```
+
+To retain evidence at a chosen empty path:
+
+```sh
+scripts/gate.sh --artifact-root target/stage0-evidence
+cargo run --locked -p joint-tool -- verify target/stage0-evidence
+```
+
+The gate runs workspace formatting, Clippy with warnings denied, all tests,
+TLC safety/progress/counterexample checks, evidence publication, independent
+semantic replay, and verification before and after a directory relocation.
+
+## Claim Boundary
+
+The only Stage 0 result is `bounded-joint-handoff-refinement-v1` for the
+abstract model and fixed registry under a non-equivocating ownership log and a
+fail-closed freeze projection.
+
+It is not evidence of a production vISA adapter, a production Nexus adapter,
+cross-host execution, host-reboot recovery, cryptographic receipt verification,
+an implemented rollback-resistant log, TEE/KMS integration, confidentiality,
+or vISA Stage 5 completion. See [PREFLIGHT.md](docs/PREFLIGHT.md) and
+[VALIDATION.md](docs/VALIDATION.md).

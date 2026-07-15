@@ -1,0 +1,48 @@
+name: neutral-joint-handoff
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neutral-joint-handoff-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stage0:
+    name: Neutral Stage 0 exact-SHA gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          components: clippy,rustfmt
+
+      - name: Run neutral composition gate
+        env:
+          TLC_WORKERS: "4"
+        run: scripts/gate.sh --artifact-root target/ci-stage0-evidence
+
+      - name: Upload exact evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neutral-joint-handoff-${{ github.sha }}
+          path: target/ci-stage0-evidence
+          if-no-files-found: warn
+          retention-days: 14
