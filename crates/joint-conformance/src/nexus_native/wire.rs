@@ -635,10 +635,10 @@ fn validate_payload_context(
                 || value.authority_epoch != init.config.authority_epoch
                 || value.binding_epoch != init.config.binding_epoch
                 || value.registry_instance == 0
-                || value.frozen_scope_revision == 0
                 || value.freeze_generation == 0
                 || value.cohort_digest == 0
                 || value.classification_digest == 0
+                || (value.frozen_scope_revision == 0 && value.cohort_size != 0)
                 || value.committed_at_freeze > value.cohort_size
             {
                 return Err(exchange_error(index, "freeze context is invalid or rebound"));
@@ -727,7 +727,6 @@ fn validate_progress(
 ) -> Result<MappingDisposition> {
     let binding = state.binding;
     if value.freeze_generation != binding.freeze.freeze_generation
-        || value.scope_revision == 0
         || value.scope_revision < state.last_scope_revision
         || value.binding_epoch != binding.freeze.binding_epoch
         || value.native_effect == Some(0)

@@ -8,7 +8,7 @@ use crate::{ConformanceError, Result, sha256};
 pub const NEXUS_NATIVE_V1_REFINEMENT_SCHEMA: &str =
     "visa-nexus-handoff.nexus-native-v1-refinement.v1";
 pub const ACCEPTED_NEXUS_NATIVE_V1_REFINEMENT_SHA256: &str =
-    "65996fb941771e93f7eb2d8e4a96bf244903da1956f0491d7534d3b05319a478";
+    "f054fa08d48b7eed8fef18c274a464f66443410e6698474ff721bfb1a6b5cbf5";
 
 const CLAIM_ID: &str = "bounded-joint-handoff-refinement-v1";
 const CONTRACT_BYTES: &[u8] =
@@ -96,6 +96,7 @@ pub struct StateValidationContract {
     pub decision_branch: String,
     pub source_recovery_required: String,
     pub retained_latch: String,
+    pub frozen_scope_revision: String,
     pub progress_context: String,
     pub progress_shape: String,
     pub cross_transcript_process_continuity: String,
@@ -397,6 +398,22 @@ pub fn validate_native_to_neutral_projections(
 }
 
 pub fn native_context_sha256(context: NativeFreezeContext) -> Result<[u8; 32]> {
+    let required_nonzero = [
+        context.registry_instance,
+        context.boot_incarnation,
+        context.scope_id,
+        context.scope_generation,
+        context.authority_epoch,
+        context.binding_epoch,
+        context.freeze_generation,
+        context.cohort_digest,
+        context.classification_digest,
+    ];
+    if required_nonzero.contains(&0) {
+        return Err(ConformanceError::new(
+            "native freeze context contains zero in a nonzero identity or generation field",
+        ));
+    }
     let values = [
         context.registry_instance,
         context.boot_incarnation,
@@ -409,9 +426,6 @@ pub fn native_context_sha256(context: NativeFreezeContext) -> Result<[u8; 32]> {
         context.cohort_digest,
         context.classification_digest,
     ];
-    if values.contains(&0) {
-        return Err(ConformanceError::new("native freeze context contains zero"));
-    }
     let mut digest = Sha256::new();
     digest.update(NATIVE_CONTEXT_DOMAIN);
     for value in values {
@@ -503,6 +517,7 @@ fn accepted_state_validation() -> StateValidationContract {
         decision_branch: "thaw-xor-close".into(),
         source_recovery_required: "unsupported-rebind-no-neutral-thaw".into(),
         retained_latch: "no-later-neutral-closure-under-native-v1".into(),
+        frozen_scope_revision: "u64-zero-valid-for-new-empty-scope".into(),
         progress_context: "binding-exact-authority-status-derived-scope-revision-monotonic".into(),
         progress_shape: "status-specific-strict".into(),
         cross_transcript_process_continuity:

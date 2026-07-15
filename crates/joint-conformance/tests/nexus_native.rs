@@ -49,6 +49,10 @@ fn contract_parser_rejects_claim_mapping_and_capability_drift() {
         replace_once("ownership_truth_source = false", "ownership_truth_source = true"),
         replace_once("normative_case_count = 16", "normative_case_count = 15"),
         replace_once("promotes_native_digest = false", "promotes_native_digest = true"),
+        replace_once(
+            "frozen_scope_revision = \"u64-zero-valid-for-new-empty-scope\"",
+            "frozen_scope_revision = \"nonzero-only\"",
+        ),
         replace_once("native = \"retained\"", "native = \"closed\""),
         replace_once("feature = \"service-rebind\"", "feature = \"service-recovery\""),
     ] {
@@ -131,11 +135,76 @@ fn projections_are_domain_separated_and_context_is_recomputable() {
     };
     let digest = native_context_sha256(context).unwrap();
     assert_eq!(digest, native_context_sha256(context).unwrap());
+    assert!(
+        native_context_sha256(NativeFreezeContext { frozen_scope_revision: 0, ..context }).is_ok()
+    );
     assert_ne!(
         digest,
         native_context_sha256(NativeFreezeContext { binding_epoch: 11, ..context }).unwrap()
     );
     assert!(native_context_sha256(NativeFreezeContext { scope_id: 0, ..context }).is_err());
+}
+
+#[test]
+fn empty_scope_zero_revision_is_valid_but_progress_cannot_regress_to_zero() {
+    let (initialize, initialized_receipt) = success(
+        request(1, NativePeerCommand::Initialize(config())),
+        NativeReceiptPayload::Initialized(NativeInitializedPayload {
+            process_id: 500,
+            boot_incarnation: 600,
+            config: config(),
+        }),
+        1,
+        None,
+    );
+    let mut empty_freeze = freeze_payload(NativeReadiness::ReadyToCommit);
+    empty_freeze.frozen_scope_revision = 0;
+    let (freeze, frozen_receipt) = success(
+        request(2, NativePeerCommand::Freeze(intent())),
+        NativeReceiptPayload::AdmissionFrozen(empty_freeze),
+        2,
+        Some(&initialized_receipt.receipt_sha256),
+    );
+    let mut empty_query = progress(NativeHandoffStatus::Frozen);
+    empty_query.readiness = Some(NativeReadiness::ReadyToCommit);
+    empty_query.scope_revision = 0;
+    let (query, _) = success(
+        request(3, NativePeerCommand::Query),
+        NativeReceiptPayload::HandoffQuery(empty_query),
+        3,
+        Some(&frozen_receipt.receipt_sha256),
+    );
+    validate_nexus_native_transcript(&[initialize.clone(), freeze, query]).unwrap();
+
+    let mut impossible_nonempty_freeze = freeze_payload(NativeReadiness::NeedsAbort);
+    impossible_nonempty_freeze.frozen_scope_revision = 0;
+    impossible_nonempty_freeze.cohort_size = 1;
+    let (freeze, _) = success(
+        request(2, NativePeerCommand::Freeze(intent())),
+        NativeReceiptPayload::AdmissionFrozen(impossible_nonempty_freeze),
+        2,
+        Some(&initialized_receipt.receipt_sha256),
+    );
+    assert!(validate_nexus_native_transcript(&[initialize.clone(), freeze]).is_err());
+
+    let mut nonempty_freeze = freeze_payload(NativeReadiness::ReadyToCommit);
+    nonempty_freeze.frozen_scope_revision = 1;
+    let (freeze, frozen_receipt) = success(
+        request(2, NativePeerCommand::Freeze(intent())),
+        NativeReceiptPayload::AdmissionFrozen(nonempty_freeze),
+        2,
+        Some(&initialized_receipt.receipt_sha256),
+    );
+    let mut regressed_query = progress(NativeHandoffStatus::Frozen);
+    regressed_query.readiness = Some(NativeReadiness::ReadyToCommit);
+    regressed_query.scope_revision = 0;
+    let (query, _) = success(
+        request(3, NativePeerCommand::Query),
+        NativeReceiptPayload::HandoffQuery(regressed_query),
+        3,
+        Some(&frozen_receipt.receipt_sha256),
+    );
+    assert!(validate_nexus_native_transcript(&[initialize, freeze, query]).is_err());
 }
 
 #[test]

@@ -113,6 +113,9 @@ native_classification_digest
 The initialize receipt and freeze receipt must agree on boot, scope, generation,
 authority, and binding context. A changed process, boot incarnation, registry,
 or scope lineage is not a rebind under native v1; it fails closed.
+`frozen_scope_revision` may be zero for a newly created empty scope; the other
+identity and generation members remain nonzero, and later progress may not
+regress below the frozen revision.
 
 Progress retains the frozen binding epoch. `frozen` and `aborted` retain the
 frozen authority epoch; `closing`, `retained`, and `closed` carry its checked
