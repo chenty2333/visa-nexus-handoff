@@ -62,7 +62,7 @@ publisher summaries, not an organizationally independent implementation.
 The exact-file bundle includes
 `specs/joint-handoff/nexus-native-v1-refinement.toml` and its companion Markdown.
 The accepted machine-contract SHA-256 is
-`65996fb941771e93f7eb2d8e4a96bf244903da1956f0491d7534d3b05319a478`;
+`f054fa08d48b7eed8fef18c274a464f66443410e6698474ff721bfb1a6b5cbf5`;
 the canonical loader and focused test independently recompute that value.
 The strict parser rejects any change to the accepted schema, mapping population,
 16 normative plus one supplemental registry boundary, or unsupported-capability

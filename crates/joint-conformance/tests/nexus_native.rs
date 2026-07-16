@@ -16,6 +16,7 @@ use sha2::{Digest as _, Sha256};
 
 const CONTRACT: &[u8] =
     include_bytes!("../../../specs/joint-handoff/nexus-native-v1-refinement.toml");
+const VALIDATION_DOC: &str = include_str!("../../../docs/VALIDATION.md");
 const REQUEST_SCHEMA: &str = "nexus.effect-peer.request.v1";
 const RESPONSE_SCHEMA: &str = "nexus.effect-peer.response.v1";
 const RECEIPT_SCHEMA: &str = "nexus.effect-peer.native-receipt.v1";
@@ -39,6 +40,15 @@ fn canonical_contract_freezes_field_mapping_and_sixteen_plus_one_boundary() {
     assert_eq!(contract.operation_mappings.len(), 12);
     assert_eq!(contract.unsupported.len(), 3);
     assert_eq!(sha256(CONTRACT), ACCEPTED_NEXUS_NATIVE_V1_REFINEMENT_SHA256);
+}
+
+#[test]
+fn canonical_validation_doc_names_current_machine_contract_digest() {
+    const LABEL: &str = "The accepted machine-contract SHA-256 is\n";
+    assert_eq!(VALIDATION_DOC.matches(LABEL).count(), 1);
+    let (_, declared) = VALIDATION_DOC.split_once(LABEL).unwrap();
+    let declared = declared.lines().next().unwrap();
+    assert_eq!(declared, format!("`{ACCEPTED_NEXUS_NATIVE_V1_REFINEMENT_SHA256}`;"));
 }
 
 #[test]
