@@ -150,3 +150,35 @@ documentation lineage, not the accepted implementation revision. This receipt
 still closes only the neutral abstract model/oracle/bundle. It does not qualify
 either adapter or add cross-host, host-reboot, cryptographic, rollback,
 TEE/KMS, confidentiality, or production claims.
+
+## Native-v1 Empty-Scope Correction Closure Receipt
+
+The native-v1 field mapping successor closed on 2026-07-16 for accepted
+implementation revision `f4a8211f0e5fde13e0f6101be3c3322854458c79`, tree
+`a65f264bb7eaf390cbd6285d791b4f7f43e9be25`.
+
+- GitHub Actions run: `29476495326`, job `87550513459`, conclusion `success`;
+- artifact: `8366758594`, 4,179,689 bytes, expires
+  2026-07-30T06:22:52Z;
+- GitHub artifact digest, independently reproduced from the downloaded ZIP:
+  `sha256:11cf7d0ee11eccf2acddfa3e91cabf73071cbb4422a38f7c6aec762a48238489`;
+- downloaded bundle ID: `joint-handoff-eecb2b2ce2ffe26a6e6229c9`;
+- downloaded `evidence.json` SHA-256:
+  `5aa98e84200350ac31ba6482eb9a084d79307077162bdd5eede5fb21026f17dd`;
+- machine-contract SHA-256:
+  `f054fa08d48b7eed8fef18c274a464f66443410e6698474ff721bfb1a6b5cbf5`;
+- abstract registry SHA-256:
+  `aa3c3671eec4cf87e9d09482a7d37619a289719187d9e97756cfe1773d431110`;
+- source identity: clean exact revision with `exact_sha_qualified=true`; and
+- downloaded-artifact verification: `joint-tool verify` passed after extraction
+  under an independent root and again after moving the complete directory.
+
+This successor permits `frozen_scope_revision=0` only for a newly created empty
+scope, while retaining nonzero requirements for identity/generation fields and
+monotonic progress. It does not change the 16-case abstract registry or the
+case-identity refinement map, and it still declares
+`adapter_qualification=false`. The later commit containing this receipt is
+documentation lineage, not the accepted implementation revision. No neutral
+result qualifies vISA or Nexus adapters, cross-host execution, host reboot,
+cryptographic authenticity or freshness, rollback resistance, TEE/KMS,
+confidentiality, or production readiness.
