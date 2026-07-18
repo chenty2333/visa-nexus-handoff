@@ -5,7 +5,7 @@ use crate::{ConformanceError, Result, sha256};
 pub const NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SCHEMA: &str =
     "visa-nexus-handoff.nexus-effect-peer-native-v1-refinement.v2";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SHA256: &str =
-    "d8818a765662032ba6ef289cdf6917bbc1bc94574f114106ec61e76bd4ee09f6";
+    "18e66054d7a76004d7df19e7137a7c8e36749abd3cdcef0e93b21f4596f788d9";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_FREEZE_SHA256: &str =
     "d9bec4547eb0d09a081033e619bb16179c36d992db2b754659594831e21737d2";
 
@@ -478,6 +478,16 @@ fn accepted_binding_rules() -> Vec<BindingRule> {
             ],
             "adapter-local-effect-binding",
             "exact-accepted-effect-binding",
+        ),
+        binding_rule(
+            &[
+                "effect-committed.value.result",
+                "effect-committed.value.domain_revision",
+                "effect-committed.value.commit_sequence",
+                "effect-committed.value.registry_replay",
+            ],
+            "adapter-local-effect-commit-replay",
+            "first-success-retained-and-new-request-id-success-requires-registry-replay-with-exact-result-domain-revision-commit-sequence-match",
         ),
         binding_rule(
             &[

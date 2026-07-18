@@ -74,6 +74,11 @@ verified_mapping_context = "adapter-local-effect-binding"
 rule = "exact-accepted-effect-binding"
 
 [[binding_rule]]
+native_fields = ["effect-committed.value.result", "effect-committed.value.domain_revision", "effect-committed.value.commit_sequence", "effect-committed.value.registry_replay"]
+verified_mapping_context = "adapter-local-effect-commit-replay"
+rule = "first-success-retained-and-new-request-id-success-requires-registry-replay-with-exact-result-domain-revision-commit-sequence-match"
+
+[[binding_rule]]
 native_fields = ["admission-frozen.value.binding_epoch", "closure-progress.value.binding_epoch", "handoff-query.value.binding_epoch"]
 verified_mapping_context = "adapter-local-freeze-progress-binding-context"
 rule = "exact-current-scope-binding"

@@ -100,6 +100,10 @@ fn exact_fourteen_operation_and_receipt_population_maps_crash_rebind_and_binding
         "commit.body.binding_epoch",
         "complete.body.binding_epoch",
         "acknowledge-publication.body.binding_epoch",
+        "effect-committed.value.result",
+        "effect-committed.value.domain_revision",
+        "effect-committed.value.commit_sequence",
+        "effect-committed.value.registry_replay",
         "crash-service.body.binding_epoch",
         "rebind-service.body.crashed_binding_epoch",
         "service-crashed.value.crashed_binding_epoch",
@@ -122,6 +126,11 @@ fn exact_fourteen_operation_and_receipt_population_maps_crash_rebind_and_binding
         rule.verified_mapping_context == "adapter-local-scope-authority-context"
             && rule.rule
                 == "nonzero-seed-stable-before-commit-close-and-exactly-one-successor-after-first-commit-close"
+    }));
+    assert!(contract.binding_rules.iter().any(|rule| {
+        rule.verified_mapping_context == "adapter-local-effect-commit-replay"
+            && rule.rule
+                == "first-success-retained-and-new-request-id-success-requires-registry-replay-with-exact-result-domain-revision-commit-sequence-match"
     }));
 }
 

@@ -93,7 +93,7 @@ struct EffectState {
     binding_epoch: u64,
     publication_required: bool,
     prepared: bool,
-    committed: Option<(i64, u64)>,
+    committed: Option<(i64, u64, u64)>,
     terminal: bool,
     handoff_candidate: bool,
 }
@@ -658,11 +658,13 @@ fn validate_commit(
     }
     match effect.committed {
         None if !value.registry_replay => {
-            effect.committed = Some((request.result, request.domain_revision));
+            effect.committed =
+                Some((request.result, request.domain_revision, value.commit_sequence));
             state.committed_candidates += 1;
         }
         Some(existing)
-            if existing == (request.result, request.domain_revision) && value.registry_replay => {}
+            if existing == (request.result, request.domain_revision, value.commit_sequence)
+                && value.registry_replay => {}
         _ => return Err(failure(exchange, "commit replay flag or prior commit mismatch")),
     }
     Ok(())
@@ -1586,6 +1588,24 @@ mod tests {
             report.dispositions[11],
             CurrentEffectPeerV1Disposition::CandidateClosureRequiresNeutralManifest
         );
+    }
+
+    #[test]
+    fn commit_registry_replay_under_a_new_request_id_matches_first_payload() {
+        let transcript = commit_registry_replay_transcript(9, 8, 1, true);
+        validate_current_nexus_effect_peer_v1_transcript(&transcript, &AllowOwnership).unwrap();
+    }
+
+    #[test]
+    fn commit_registry_replay_mutations_against_first_payload_fail_closed() {
+        for transcript in [
+            commit_registry_replay_transcript(10, 8, 1, true),
+            commit_registry_replay_transcript(9, 7, 1, true),
+            commit_registry_replay_transcript(9, 8, 2, true),
+            commit_registry_replay_transcript(9, 8, 1, false),
+        ] {
+            assert_invalid_contains(&transcript, "commit replay flag or prior commit mismatch");
+        }
     }
 
     #[test]
@@ -2824,6 +2844,42 @@ mod tests {
                 }),
             ));
         }
+        transcript
+    }
+
+    fn commit_registry_replay_transcript(
+        replay_commit_sequence: u64,
+        replay_result: i64,
+        replay_domain_revision: u64,
+        registry_replay: bool,
+    ) -> Vec<CurrentEffectPeerV1RawExchange> {
+        let mut chain = ReceiptChain::default();
+        let config = config();
+        let selector = current::EffectSelector { client_effect: 50, binding_epoch: 1 };
+        let mut transcript = vec![initialize_exchange(&mut chain, 1, config)];
+        transcript.push(register_exchange(&mut chain, 2, 50, 100, false, 1));
+        transcript.push(prepare_exchange(&mut chain, 3, selector));
+        transcript.push(commit_exchange(&mut chain, 4, 50, 100, 1, 8, 1));
+        transcript.push(chain.success(
+            request(
+                5,
+                current::PeerCommand::Commit(current::CommitEffect {
+                    client_effect: 50,
+                    binding_epoch: 1,
+                    result: replay_result,
+                    domain_revision: replay_domain_revision,
+                }),
+            ),
+            current::NativeReceiptPayload::EffectCommitted(current::CommittedPayload {
+                client_effect: 50,
+                native_effect_id: 100,
+                binding_epoch: 1,
+                commit_sequence: replay_commit_sequence,
+                result: replay_result,
+                domain_revision: replay_domain_revision,
+                registry_replay,
+            }),
+        ));
         transcript
     }
 
