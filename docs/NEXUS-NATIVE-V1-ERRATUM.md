@@ -40,6 +40,16 @@ That revision is 46 commits after Nexus `v0.1.0` and is not contained in a
 release tag. The freeze itself was introduced at
 `cb773539401107efe7a7ad036b80ff40d8ec305c`.
 
+## Mapped layer, not an inferred kernel ABI
+
+Mapping v2 targets the same-boot `nexus-effect-peer` bounded JSON Lines process
+boundary and its 14-operation native-v1 serde shapes. The pinned Nexus revision
+also contains `nexus-portal-abi` v0.1.0, an unpublished `no_std` portal-v2
+preview. Its own boundary explicitly requires a future Registry-backed kernel
+or provider adapter. It is not consumed here, and its presence is not evidence
+that the Nexus kernel is wired to portal v2. Any later portal mapping needs a
+separate versioned contract and real backend evidence.
+
 ## Fail-closed rule
 
 Consumers selecting mapping v2 must verify all of the following before parsing
@@ -61,11 +71,22 @@ context. They affect whether a later freeze, thaw, query, or closure projection
 is accepted; they do not add neutral operations, receipts, or a copied Nexus
 ledger to neutral wire v1.
 
-The service-crash cohort is specifically an old-binding recovery cohort, not
-the neutral frozen handoff cohort. Completion or close-step evidence with a
-pending publication cannot become final closure until a later exact publication
-ACK is observed. Freeze/thaw/close candidates also require the caller's external
-neutral ownership-receipt verifier; native fields never self-assert authority.
+The service-crash cohort is specifically the complete live LEGACY old-binding
+recovery cohort, not the neutral frozen handoff cohort. Crash advances the
+binding by exactly one epoch. Freeze remains valid while the service is crashed,
+but rebind remains fenced until an abort decision thaws admission. Kernel
+completion and publication ACK can still consume their exact commit receipt or
+ticket while the user-space service is absent, removing terminal members from
+the later recovery cohort.
+
+The frozen handoff cohort is the handoff-candidate index, not merely the live
+effect set: a terminal effect with publication pending remains in the cohort
+until its exact ACK. Repeated freeze preserves immutable freeze context while
+recomputing readiness. Closing, retained, aborted, and closed observations must
+follow the corresponding exact external decision; only `close-step`, never a
+query, may first establish `Closed`. Freeze/thaw/close candidates require the
+caller's external neutral ownership-receipt verifier; native fields never
+self-assert authority.
 
 This lane does not yet recompute the Nexus canonical snapshot independently.
 Nexus still needs to export its canonical corpus or stable generator. Therefore

@@ -95,6 +95,7 @@ struct EffectState {
     prepared: bool,
     committed: Option<(i64, u64)>,
     terminal: bool,
+    handoff_candidate: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -103,10 +104,11 @@ struct CrashState {
     cohort: BTreeSet<(u64, u64, u64, u64)>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct FreezeState {
     intent: current::NativePrepareIntent,
     payload: current::FreezePayload,
+    cohort_clients: BTreeSet<u64>,
     freeze_generation: u64,
     frozen_scope_revision: u64,
     admission_frozen: bool,
@@ -120,10 +122,15 @@ struct ValidationState {
     current_binding: Option<u64>,
     effects: BTreeMap<u64, EffectState>,
     native_effects: BTreeSet<(u64, u64)>,
+    live_effects: usize,
+    handoff_candidates: usize,
+    committed_candidates: usize,
     pending_publications: BTreeSet<u64>,
     crash: Option<CrashState>,
     freeze: Option<FreezeState>,
     last_scope_revision: Option<u64>,
+    ownership_decision: Option<(NeutralOwnershipBranch, current::NativeOwnershipDecision)>,
+    thaw_source_recovery_required: Option<bool>,
     closed: bool,
     shutdown: bool,
 }
@@ -406,7 +413,9 @@ fn stale_binding_expected(state: &ValidationState, command: &current::PeerComman
             selector.binding_epoch != 0 && selector.binding_epoch != binding
         }
         current::PeerCommand::Commit(request) => {
-            request.binding_epoch != 0 && request.binding_epoch != binding
+            request.domain_revision != 0
+                && request.binding_epoch != 0
+                && request.binding_epoch != binding
         }
         current::PeerCommand::Complete(request) => {
             request.binding_epoch != 0 && request.binding_epoch != binding
@@ -455,8 +464,13 @@ fn apply_success(
         ) => {
             require_active_effect(exchange, state, selector.client_effect, selector.binding_epoch)?;
             require_admission_open(exchange, state)?;
-            if selector != value {
-                return Err(failure(exchange, "prepare receipt does not echo selector"));
+            let effect = &state.effects[&selector.client_effect];
+            if selector != value || effect.prepared || effect.committed.is_some() || effect.terminal
+            {
+                return Err(failure(
+                    exchange,
+                    "prepare receipt does not echo a newly registered effect selector",
+                ));
             }
             state.effects.get_mut(&selector.client_effect).expect("required above").prepared = true;
         }
@@ -476,13 +490,7 @@ fn apply_success(
             current::PeerCommand::AcknowledgePublication(selector),
             current::NativeReceiptPayload::PublicationAcknowledged(value),
         ) => {
-            require_active_effect(exchange, state, selector.client_effect, selector.binding_epoch)?;
-            if selector != value || !state.pending_publications.remove(&selector.client_effect) {
-                return Err(failure(
-                    exchange,
-                    "publication ACK does not clear an exact pending ticket",
-                ));
-            }
+            validate_publication_ack(exchange, state, selector, value)?;
         }
         (
             current::PeerCommand::CrashService(request),
@@ -524,14 +532,7 @@ fn apply_success(
             current::PeerCommand::CloseStep(decision),
             current::NativeReceiptPayload::ClosureProgress(value),
         ) => {
-            validate_decision(
-                exchange,
-                state,
-                *decision,
-                NeutralOwnershipBranch::Commit,
-                ownership,
-            )?;
-            validate_progress(exchange, state, value, true)?;
+            validate_close_step(exchange, state, *decision, value, ownership)?;
             return Ok(match value.status {
                 current::NativeHandoffStatus::Closing => {
                     CurrentEffectPeerV1Disposition::CandidateClosureProgressRequiresNeutralManifest
@@ -543,7 +544,7 @@ fn apply_success(
                     CurrentEffectPeerV1Disposition::RetainedUnsupported
                 }
                 current::NativeHandoffStatus::Frozen | current::NativeHandoffStatus::Aborted => {
-                    CurrentEffectPeerV1Disposition::AdapterLocalEvidence
+                    unreachable!("close-step rejects non-commit progress")
                 }
             });
         }
@@ -624,8 +625,11 @@ fn validate_register(
             prepared: false,
             committed: None,
             terminal: false,
+            handoff_candidate: true,
         },
     );
+    state.live_effects += 1;
+    state.handoff_candidates += 1;
     Ok(())
 }
 
@@ -653,7 +657,8 @@ fn validate_commit(
     }
     match effect.committed {
         None if !value.registry_replay => {
-            effect.committed = Some((request.result, request.domain_revision))
+            effect.committed = Some((request.result, request.domain_revision));
+            state.committed_candidates += 1;
         }
         Some(existing)
             if existing == (request.result, request.domain_revision) && value.registry_replay => {}
@@ -668,7 +673,7 @@ fn validate_complete(
     request: &current::CompleteEffect,
     value: &current::CompletedPayload,
 ) -> std::result::Result<(), ConformanceError> {
-    require_active_effect(exchange, state, request.client_effect, request.binding_epoch)?;
+    require_scope_bound_effect(exchange, state, request.client_effect, request.binding_epoch)?;
     if value.terminal_sequence == 0 {
         return Err(failure(exchange, "terminal sequence must be nonzero"));
     }
@@ -685,8 +690,73 @@ fn validate_complete(
         ));
     }
     effect.terminal = true;
+    state.live_effects = state
+        .live_effects
+        .checked_sub(1)
+        .ok_or_else(|| failure(exchange, "completion underflowed live effects"))?;
     if value.publication_pending {
         state.pending_publications.insert(request.client_effect);
+    } else {
+        remove_handoff_candidate(exchange, state, request.client_effect)?;
+    }
+    remove_from_crash_recovery_cohort(exchange, state, request.client_effect)?;
+    Ok(())
+}
+
+fn validate_publication_ack(
+    exchange: usize,
+    state: &mut ValidationState,
+    selector: &current::EffectSelector,
+    value: &current::EffectSelector,
+) -> std::result::Result<(), ConformanceError> {
+    require_scope_bound_effect(exchange, state, selector.client_effect, selector.binding_epoch)?;
+    if selector != value || !state.pending_publications.remove(&selector.client_effect) {
+        return Err(failure(exchange, "publication ACK does not clear an exact pending ticket"));
+    }
+    remove_handoff_candidate(exchange, state, selector.client_effect)
+}
+
+fn remove_handoff_candidate(
+    exchange: usize,
+    state: &mut ValidationState,
+    client_effect: u64,
+) -> std::result::Result<(), ConformanceError> {
+    let effect = state
+        .effects
+        .get_mut(&client_effect)
+        .ok_or_else(|| failure(exchange, "handoff candidate names unknown client effect"))?;
+    if !effect.handoff_candidate {
+        return Err(failure(exchange, "handoff candidate was already removed"));
+    }
+    effect.handoff_candidate = false;
+    state.handoff_candidates = state
+        .handoff_candidates
+        .checked_sub(1)
+        .ok_or_else(|| failure(exchange, "handoff candidate count underflow"))?;
+    if effect.committed.is_some() {
+        state.committed_candidates = state
+            .committed_candidates
+            .checked_sub(1)
+            .ok_or_else(|| failure(exchange, "committed candidate count underflow"))?;
+    }
+    Ok(())
+}
+
+fn remove_from_crash_recovery_cohort(
+    exchange: usize,
+    state: &mut ValidationState,
+    client_effect: u64,
+) -> std::result::Result<(), ConformanceError> {
+    let Some(crash) = state.crash.as_mut() else {
+        return Ok(());
+    };
+    let before = crash.cohort.len();
+    crash.cohort.retain(|member| member.0 != client_effect);
+    if crash.cohort.len().checked_add(1) != Some(before) {
+        return Err(failure(
+            exchange,
+            "terminal effect was not an exact member of the active crash recovery cohort",
+        ));
     }
     Ok(())
 }
@@ -699,6 +769,10 @@ fn validate_crash(
 ) -> std::result::Result<(), ConformanceError> {
     let config = require_session(exchange, state)?;
     require_active_service(exchange, state)?;
+    if state.ownership_decision.is_some_and(|(branch, _)| branch == NeutralOwnershipBranch::Commit)
+    {
+        return Err(failure(exchange, "successful service crash after handoff commit"));
+    }
     let active_binding = state.current_binding.expect("session has binding");
     if request.binding_epoch != active_binding
         || state.supervisor != Some((request.supervisor_id, request.supervisor_generation))
@@ -707,14 +781,12 @@ fn validate_crash(
         || value.supervisor_id != request.supervisor_id
         || value.supervisor_generation != request.supervisor_generation
         || value.previous_binding_epoch != active_binding
-        || value.crashed_binding_epoch <= active_binding
+        || active_binding.checked_add(1) != Some(value.crashed_binding_epoch)
     {
-        return Err(failure(
-            exchange,
-            "crash active service or strictly-advanced binding mismatch",
-        ));
+        return Err(failure(exchange, "crash active service or exact next binding epoch mismatch"));
     }
     let mut cohort = BTreeSet::new();
+    let mut observed_order = Vec::with_capacity(value.cohort.len());
     for member in &value.cohort {
         let Some(effect) = state.effects.get(&member.client_effect) else {
             return Err(failure(exchange, "crash cohort names unknown client effect"));
@@ -737,6 +809,31 @@ fn validate_crash(
                 "crash old-binding recovery cohort mismatch or duplicate",
             ));
         }
+        observed_order.push(identity);
+    }
+    let expected_cohort = state
+        .effects
+        .iter()
+        .filter(|(_, effect)| !effect.terminal)
+        .map(|(client_effect, effect)| {
+            (
+                *client_effect,
+                effect.native_effect_id,
+                effect.native_effect_generation,
+                effect.binding_epoch,
+            )
+        })
+        .collect::<BTreeSet<_>>();
+    let mut expected_order = expected_cohort.iter().copied().collect::<Vec<_>>();
+    expected_order.sort_unstable_by_key(|member| (member.1, member.2, member.0));
+    if cohort != expected_cohort
+        || observed_order != expected_order
+        || cohort.len() != state.live_effects
+    {
+        return Err(failure(
+            exchange,
+            "crash cohort is not the complete live LEGACY recovery cohort",
+        ));
     }
     state.current_binding = Some(value.crashed_binding_epoch);
     state.supervisor = None;
@@ -751,6 +848,7 @@ fn validate_rebind(
     value: &current::ServiceReboundPayload,
 ) -> std::result::Result<(), ConformanceError> {
     let config = require_session(exchange, state)?;
+    require_admission_open(exchange, state)?;
     let crash =
         state.crash.as_ref().ok_or_else(|| failure(exchange, "rebind has no prior crash"))?;
     if state.supervisor.is_some()
@@ -765,19 +863,22 @@ fn validate_rebind(
         return Err(failure(exchange, "rebind scope/service/binding/recovery mismatch"));
     }
     let mut adopted = BTreeSet::new();
+    let mut observed_order = Vec::with_capacity(value.adopted.len());
     for member in &value.adopted {
-        if member.binding_epoch != value.binding_epoch
-            || !adopted.insert((
-                member.client_effect,
-                member.native_effect_id,
-                member.native_effect_generation,
-                member.previous_binding_epoch,
-            ))
-        {
+        let identity = (
+            member.client_effect,
+            member.native_effect_id,
+            member.native_effect_generation,
+            member.previous_binding_epoch,
+        );
+        if member.binding_epoch != value.binding_epoch || !adopted.insert(identity) {
             return Err(failure(exchange, "rebind adoption binding mismatch or duplicate"));
         }
+        observed_order.push(identity);
     }
-    if adopted != crash.cohort {
+    let mut expected_order = crash.cohort.iter().copied().collect::<Vec<_>>();
+    expected_order.sort_unstable_by_key(|member| (member.1, member.2, member.0));
+    if adopted != crash.cohort || observed_order != expected_order {
         return Err(failure(
             exchange,
             "rebind adopted set is not exactly the crash old-binding recovery cohort",
@@ -804,15 +905,22 @@ fn validate_freeze(
     ownership: &dyn NeutralOwnershipReceiptVerifier,
 ) -> std::result::Result<(), ConformanceError> {
     let config = require_session(exchange, state)?;
-    require_active_service(exchange, state)?;
-    if let Some(existing) = state.freeze {
-        if existing.intent != intent {
+    if let Some(existing) = state.freeze.as_ref() {
+        if existing.intent != intent
+            || state
+                .ownership_decision
+                .is_some_and(|(branch, _)| branch == NeutralOwnershipBranch::Abort)
+        {
             return Err(failure(exchange, "successful freeze conflicts with existing handoff"));
         }
-        if existing.payload != *value {
+        let mut immutable = *value;
+        immutable.readiness = existing.payload.readiness;
+        if existing.payload != immutable
+            || value.readiness != derived_handoff_readiness(state, &existing.cohort_clients)?
+        {
             return Err(failure(
                 exchange,
-                "repeated freeze did not preserve immutable frozen context",
+                "repeated freeze changed immutable context or misreported current readiness",
             ));
         }
         verify_prepare_ownership(exchange, intent, ownership)?;
@@ -831,12 +939,11 @@ fn validate_freeze(
         value.cohort_digest,
         value.classification_digest,
     ];
-    let live_effects = state.effects.values().filter(|effect| !effect.terminal).count();
-    let committed = state
+    let cohort_clients = state
         .effects
-        .values()
-        .filter(|effect| !effect.terminal && effect.committed.is_some())
-        .count();
+        .iter()
+        .filter_map(|(client, effect)| effect.handoff_candidate.then_some(*client))
+        .collect::<BTreeSet<_>>();
     if nonzero.contains(&0)
         || value.handoff_id != intent.handoff_id
         || value.boot_incarnation != state.boot_incarnation.expect("session has boot")
@@ -845,8 +952,10 @@ fn validate_freeze(
         || value.authority_epoch != config.authority_epoch
         || value.binding_epoch != state.current_binding.expect("session has binding")
         || value.frozen_scope_revision == 0
-        || value.cohort_size != live_effects
-        || value.committed_at_freeze != committed
+        || value.cohort_size != state.handoff_candidates
+        || value.cohort_size != cohort_clients.len()
+        || value.committed_at_freeze != state.committed_candidates
+        || value.readiness != derived_handoff_readiness(state, &cohort_clients)?
     {
         return Err(failure(exchange, "freeze identity/context/cohort relationship mismatch"));
     }
@@ -854,6 +963,7 @@ fn validate_freeze(
     state.freeze = Some(FreezeState {
         intent,
         payload: *value,
+        cohort_clients,
         freeze_generation: value.freeze_generation,
         frozen_scope_revision: value.frozen_scope_revision,
         admission_frozen: true,
@@ -881,29 +991,94 @@ fn verify_prepare_ownership(
         .map_err(|error| failure(exchange, format!("external neutral prepare receipt: {error}")))
 }
 
+fn derived_handoff_readiness(
+    state: &ValidationState,
+    cohort: &BTreeSet<u64>,
+) -> std::result::Result<current::NativeReadiness, ConformanceError> {
+    let mut needs_abort = false;
+    let mut publication_pending = false;
+    for client in cohort {
+        let effect = state
+            .effects
+            .get(client)
+            .ok_or_else(|| ConformanceError::new("frozen cohort names unknown client effect"))?;
+        publication_pending |= state.pending_publications.contains(client);
+        needs_abort |= !effect.terminal && effect.committed.is_none();
+    }
+    Ok(if publication_pending {
+        current::NativeReadiness::PublicationPending
+    } else if needs_abort {
+        current::NativeReadiness::NeedsAbort
+    } else {
+        current::NativeReadiness::ReadyToCommit
+    })
+}
+
 fn validate_abort_uncommitted(
     exchange: usize,
     state: &mut ValidationState,
     value: &current::AbortProgressPayload,
 ) -> std::result::Result<(), ConformanceError> {
-    let freeze =
-        state.freeze.ok_or_else(|| failure(exchange, "abort-uncommitted has no freeze"))?;
-    if !freeze.admission_frozen {
-        return Err(failure(exchange, "abort-uncommitted after admission thaw"));
+    let freeze = state
+        .freeze
+        .as_ref()
+        .ok_or_else(|| failure(exchange, "abort-uncommitted has no freeze"))?;
+    if !freeze.admission_frozen || state.ownership_decision.is_some() {
+        return Err(failure(
+            exchange,
+            "abort-uncommitted after admission thaw or ownership decision",
+        ));
     }
-    let mut publications = BTreeSet::new();
-    for client in &value.publication_effects {
-        if !state.effects.contains_key(client) || !publications.insert(*client) {
-            return Err(failure(exchange, "abort publication set is unknown or duplicated"));
+    let cohort = freeze.cohort_clients.clone();
+    let mut eligible = cohort
+        .iter()
+        .filter_map(|client| {
+            let effect = &state.effects[client];
+            (!effect.terminal && effect.committed.is_none()).then_some((
+                effect.native_effect_id,
+                effect.native_effect_generation,
+                *client,
+            ))
+        })
+        .collect::<Vec<_>>();
+    eligible.sort_unstable();
+    if value.aborted != eligible.len() {
+        return Err(failure(
+            exchange,
+            "abort count is not the complete currently eligible frozen set",
+        ));
+    }
+    let aborted =
+        eligible.into_iter().take(value.aborted).map(|(_, _, client)| client).collect::<Vec<_>>();
+    let expected_publications = aborted
+        .iter()
+        .filter(|client| state.effects[client].publication_required)
+        .copied()
+        .collect::<Vec<_>>();
+    if value.publication_effects != expected_publications {
+        return Err(failure(
+            exchange,
+            "abort publication effects do not match eligible publication-required terminals",
+        ));
+    }
+    for client in aborted {
+        state.effects.get_mut(&client).expect("frozen effect exists").terminal = true;
+        state.live_effects = state
+            .live_effects
+            .checked_sub(1)
+            .ok_or_else(|| failure(exchange, "abort underflowed live effects"))?;
+        if state.effects[&client].publication_required {
+            if !state.pending_publications.insert(client) {
+                return Err(failure(exchange, "abort duplicated pending publication"));
+            }
+        } else {
+            remove_handoff_candidate(exchange, state, client)?;
         }
+        remove_from_crash_recovery_cohort(exchange, state, client)?;
     }
-    if value.aborted > state.effects.values().filter(|effect| !effect.terminal).count()
-        || (!publications.is_empty()
-            && value.readiness != current::NativeReadiness::PublicationPending)
-    {
-        return Err(failure(exchange, "abort count/readiness relationship mismatch"));
+    if value.readiness != derived_handoff_readiness(state, &cohort)? {
+        return Err(failure(exchange, "abort readiness does not match frozen cohort state"));
     }
-    state.pending_publications.extend(publications);
     Ok(())
 }
 
@@ -915,13 +1090,24 @@ fn validate_thaw(
     ownership: &dyn NeutralOwnershipReceiptVerifier,
 ) -> std::result::Result<(), ConformanceError> {
     validate_decision(exchange, state, decision, NeutralOwnershipBranch::Abort, ownership)?;
-    let freeze = state.freeze.as_mut().expect("validated above");
     if value.handoff_id != decision.handoff_id
         || value.freeze_generation != decision.freeze_generation
         || value.decision_position != decision.decision_position
     {
         return Err(failure(exchange, "thaw payload does not echo verified abort decision"));
     }
+    let expected_recovery = state
+        .thaw_source_recovery_required
+        .unwrap_or_else(|| state.supervisor.is_none() || state.crash.is_some());
+    if value.source_recovery_required != expected_recovery {
+        return Err(failure(
+            exchange,
+            "thaw source_recovery_required does not match frozen service recovery state",
+        ));
+    }
+    state.ownership_decision = Some((NeutralOwnershipBranch::Abort, decision));
+    state.thaw_source_recovery_required = Some(expected_recovery);
+    let freeze = state.freeze.as_mut().expect("validated above");
     freeze.admission_frozen = false;
     state.closed = false;
     Ok(())
@@ -934,17 +1120,24 @@ fn validate_decision(
     branch: NeutralOwnershipBranch,
     ownership: &dyn NeutralOwnershipReceiptVerifier,
 ) -> std::result::Result<(), ConformanceError> {
-    let freeze =
-        state.freeze.ok_or_else(|| failure(exchange, "ownership decision has no freeze"))?;
+    let freeze = state
+        .freeze
+        .as_ref()
+        .ok_or_else(|| failure(exchange, "ownership decision has no freeze"))?;
     let intent = freeze.intent;
-    if !freeze.admission_frozen
-        || decision.handoff_id != intent.handoff_id
+    if decision.handoff_id != intent.handoff_id
         || decision.freeze_generation != freeze.freeze_generation
         || decision.log_identity != intent.log_identity
         || decision.decision_position <= intent.intent_position
         || decision.service_incarnation != intent.service_incarnation
         || decision.key_identity != intent.key_identity
         || decision.request_digest != intent.request_digest
+        || match state.ownership_decision {
+            None => !freeze.admission_frozen,
+            Some((existing_branch, existing_decision)) => {
+                existing_branch != branch || existing_decision != decision
+            }
+        }
     {
         return Err(failure(
             exchange,
@@ -965,6 +1158,37 @@ fn validate_decision(
         .map_err(|error| failure(exchange, format!("external neutral decision receipt: {error}")))
 }
 
+fn validate_close_step(
+    exchange: usize,
+    state: &mut ValidationState,
+    decision: current::NativeOwnershipDecision,
+    value: &current::HandoffProgressPayload,
+    ownership: &dyn NeutralOwnershipReceiptVerifier,
+) -> std::result::Result<(), ConformanceError> {
+    let first_commit = state.ownership_decision.is_none();
+    validate_decision(exchange, state, decision, NeutralOwnershipBranch::Commit, ownership)?;
+    if first_commit {
+        let cohort = &state.freeze.as_ref().expect("validated decision has freeze").cohort_clients;
+        if derived_handoff_readiness(state, cohort)? != current::NativeReadiness::ReadyToCommit {
+            return Err(failure(
+                exchange,
+                "successful first close-step before frozen cohort was ready to commit",
+            ));
+        }
+    }
+    if matches!(
+        value.status,
+        current::NativeHandoffStatus::Frozen | current::NativeHandoffStatus::Aborted
+    ) {
+        return Err(failure(
+            exchange,
+            "close-step cannot return Frozen or Aborted after commit decision",
+        ));
+    }
+    state.ownership_decision = Some((NeutralOwnershipBranch::Commit, decision));
+    validate_progress(exchange, state, value, true)
+}
+
 fn validate_progress(
     exchange: usize,
     state: &mut ValidationState,
@@ -972,21 +1196,31 @@ fn validate_progress(
     may_transition: bool,
 ) -> std::result::Result<(), ConformanceError> {
     let config = require_session(exchange, state)?;
-    let freeze = state.freeze.ok_or_else(|| failure(exchange, "handoff progress has no freeze"))?;
-    if value.freeze_generation != freeze.freeze_generation
+    let (freeze_generation, frozen_scope_revision, cohort) = {
+        let freeze = state
+            .freeze
+            .as_ref()
+            .ok_or_else(|| failure(exchange, "handoff progress has no freeze"))?;
+        (freeze.freeze_generation, freeze.frozen_scope_revision, freeze.cohort_clients.clone())
+    };
+    if value.freeze_generation != freeze_generation
         || value.authority_epoch != config.authority_epoch
         || value.binding_epoch != state.current_binding.expect("session has binding")
-        || value.scope_revision < freeze.frozen_scope_revision
+        || value.scope_revision < frozen_scope_revision
     {
         return Err(failure(
             exchange,
             "handoff progress freeze/authority/binding/revision mismatch",
         ));
     }
+    if state.closed && value.status != current::NativeHandoffStatus::Closed {
+        return Err(failure(exchange, "handoff status regressed after Closed"));
+    }
 
     match value.status {
         current::NativeHandoffStatus::Frozen => {
-            if value.readiness.is_none()
+            if state.ownership_decision.is_some()
+                || value.readiness != Some(derived_handoff_readiness(state, &cohort)?)
                 || value.native_effect.is_some()
                 || value.publication_pending
                 || value.terminal_manifest_digest.is_some()
@@ -995,10 +1229,21 @@ fn validate_progress(
             }
         }
         current::NativeHandoffStatus::Aborted => {
+            if !state
+                .ownership_decision
+                .is_some_and(|(branch, _)| branch == NeutralOwnershipBranch::Abort)
+            {
+                return Err(failure(exchange, "Aborted progress lacks exact abort decision"));
+            }
             require_empty_progress_options(exchange, value)?;
         }
         current::NativeHandoffStatus::Closing => {
-            if value.readiness.is_some() || value.terminal_manifest_digest.is_some() {
+            if !state
+                .ownership_decision
+                .is_some_and(|(branch, _)| branch == NeutralOwnershipBranch::Commit)
+                || value.readiness.is_some()
+                || value.terminal_manifest_digest.is_some()
+            {
                 return Err(failure(exchange, "Closing progress option shape mismatch"));
             }
             if value.publication_pending && value.native_effect.is_none() {
@@ -1010,7 +1255,31 @@ fn validate_progress(
                     "query cannot stage a close-step terminal/publication",
                 ));
             }
+            if may_transition && value.native_effect.is_none() {
+                return Err(failure(
+                    exchange,
+                    "close-step Closing must terminalize one named frozen effect",
+                ));
+            }
             if may_transition && let Some(client) = value.native_effect {
+                let expected = cohort
+                    .iter()
+                    .filter_map(|candidate| {
+                        let effect = &state.effects[candidate];
+                        (!effect.terminal).then_some((
+                            effect.native_effect_id,
+                            effect.native_effect_generation,
+                            *candidate,
+                        ))
+                    })
+                    .min()
+                    .map(|(_, _, candidate)| candidate);
+                if expected != Some(client) {
+                    return Err(failure(
+                        exchange,
+                        "Closing effect is not the next native-identity-ordered frozen member",
+                    ));
+                }
                 let effect = state.effects.get_mut(&client).ok_or_else(|| {
                     failure(exchange, "Closing progress names unknown native effect")
                 })?;
@@ -1021,22 +1290,46 @@ fn validate_progress(
                     ));
                 }
                 effect.terminal = true;
+                state.live_effects = state
+                    .live_effects
+                    .checked_sub(1)
+                    .ok_or_else(|| failure(exchange, "close-step underflowed live effects"))?;
                 if value.publication_pending {
-                    state.pending_publications.insert(client);
+                    if !state.pending_publications.insert(client) {
+                        return Err(failure(exchange, "close-step duplicated publication ticket"));
+                    }
+                } else {
+                    remove_handoff_candidate(exchange, state, client)?;
                 }
+                remove_from_crash_recovery_cohort(exchange, state, client)?;
             }
         }
         current::NativeHandoffStatus::Retained => {
+            if !state
+                .ownership_decision
+                .is_some_and(|(branch, _)| branch == NeutralOwnershipBranch::Commit)
+            {
+                return Err(failure(exchange, "Retained progress lacks exact commit decision"));
+            }
             require_empty_progress_options(exchange, value)?;
         }
         current::NativeHandoffStatus::Closed => {
+            if !state
+                .ownership_decision
+                .is_some_and(|(branch, _)| branch == NeutralOwnershipBranch::Commit)
+            {
+                return Err(failure(exchange, "Closed progress lacks exact commit decision"));
+            }
             if value.readiness.is_some()
                 || value.native_effect.is_some()
                 || value.publication_pending
                 || value.pending_publications != 0
                 || value.live_effects != 0
                 || value.terminal_manifest_digest.is_none_or(|digest| digest == 0)
+                || (!state.closed && !may_transition)
                 || !state.pending_publications.is_empty()
+                || state.live_effects != 0
+                || state.handoff_candidates != 0
             {
                 return Err(failure(
                     exchange,
@@ -1049,9 +1342,8 @@ fn validate_progress(
     if value.pending_publications != state.pending_publications.len() {
         return Err(failure(exchange, "reported pending-publication count mismatch"));
     }
-    let known_live = state.effects.values().filter(|effect| !effect.terminal).count();
-    if value.live_effects > known_live {
-        return Err(failure(exchange, "reported live effects exceed known nonterminal effects"));
+    if value.live_effects != state.live_effects {
+        return Err(failure(exchange, "reported live-effect count mismatch"));
     }
     observe_scope_revision(exchange, state, value.scope_revision)
 }
@@ -1103,7 +1395,7 @@ fn require_admission_open(
     exchange: usize,
     state: &ValidationState,
 ) -> std::result::Result<(), ConformanceError> {
-    if state.freeze.is_some_and(|freeze| freeze.admission_frozen) {
+    if state.freeze.as_ref().is_some_and(|freeze| freeze.admission_frozen) {
         return Err(failure(exchange, "successful admission transition while frozen"));
     }
     Ok(())
@@ -1115,21 +1407,34 @@ fn require_active_effect(
     client_effect: u64,
     binding_epoch: u64,
 ) -> std::result::Result<(), ConformanceError> {
-    require_session(exchange, state)?;
+    require_scope_bound_effect(exchange, state, client_effect, binding_epoch)?;
     require_active_service(exchange, state)?;
     let current_binding = state.current_binding.expect("session has binding");
-    let effect = state
-        .effects
-        .get(&client_effect)
-        .ok_or_else(|| failure(exchange, "successful command names unknown client effect"))?;
-    if binding_epoch == 0
-        || binding_epoch != current_binding
-        || effect.binding_epoch != current_binding
-    {
+    if state.effects[&client_effect].binding_epoch != current_binding {
         return Err(failure(
             exchange,
             "successful effect command does not use adopted current binding",
         ));
+    }
+    Ok(())
+}
+
+fn require_scope_bound_effect(
+    exchange: usize,
+    state: &ValidationState,
+    client_effect: u64,
+    binding_epoch: u64,
+) -> std::result::Result<(), ConformanceError> {
+    require_session(exchange, state)?;
+    let current_binding = state.current_binding.expect("session has binding");
+    if binding_epoch == 0 || binding_epoch != current_binding {
+        return Err(failure(
+            exchange,
+            "successful effect command does not use current scope binding",
+        ));
+    }
+    if !state.effects.contains_key(&client_effect) {
+        return Err(failure(exchange, "successful command names unknown client effect"));
     }
     Ok(())
 }
@@ -1349,9 +1654,559 @@ mod tests {
         let report =
             validate_current_nexus_effect_peer_v1_transcript(&recovery, &verifier).unwrap();
         assert_eq!(
-            report.dispositions.last(),
+            report.dispositions.get(3),
             Some(&CurrentEffectPeerV1Disposition::ThawRequiresSourceRecovery)
         );
+        assert_eq!(
+            report.dispositions.last(),
+            Some(&CurrentEffectPeerV1Disposition::AdapterLocalEvidence)
+        );
+    }
+
+    #[test]
+    fn crash_freeze_thaw_rebind_order_and_source_recovery_are_exact() {
+        let recovery = abort_transcript(true);
+        let verifier =
+            ExpectOwnership::new([NeutralOwnershipBranch::Prepare, NeutralOwnershipBranch::Abort]);
+        validate_current_nexus_effect_peer_v1_transcript(&recovery, &verifier).unwrap();
+
+        let mut rebind_while_frozen = recovery[..3].to_vec();
+        let mut chain = ReceiptChain::from_transcript(&rebind_while_frozen);
+        rebind_while_frozen.push(rebind_empty_exchange(&mut chain, 90, 2));
+        assert_invalid_contains(&rebind_while_frozen, "admission transition while frozen");
+
+        let mut false_as_true = abort_transcript(false);
+        mutate_payload(false_as_true.last_mut().unwrap(), |payload| {
+            let current::NativeReceiptPayload::AdmissionThawed(value) = payload else {
+                panic!("thaw payload")
+            };
+            value.source_recovery_required = true;
+        });
+        assert_invalid_contains(&false_as_true, "source_recovery_required");
+
+        let mut true_as_false = recovery[..4].to_vec();
+        mutate_payload(true_as_false.last_mut().unwrap(), |payload| {
+            let current::NativeReceiptPayload::AdmissionThawed(value) = payload else {
+                panic!("thaw payload")
+            };
+            value.source_recovery_required = false;
+        });
+        assert_invalid_contains(&true_as_false, "source_recovery_required");
+    }
+
+    #[test]
+    fn exact_thaw_can_replay_under_a_new_request_id_after_recovery() {
+        let mut transcript = abort_transcript(true);
+        let mut chain = ReceiptChain::from_transcript(&transcript);
+        transcript.push(chain.success(
+            request(91, current::PeerCommand::Thaw(decision(10))),
+            current::NativeReceiptPayload::AdmissionThawed(current::ThawPayload {
+                handoff_id: 20,
+                freeze_generation: 10,
+                decision_position: 26,
+                source_recovery_required: true,
+            }),
+        ));
+        let verifier = ExpectOwnership::new([
+            NeutralOwnershipBranch::Prepare,
+            NeutralOwnershipBranch::Abort,
+            NeutralOwnershipBranch::Abort,
+        ]);
+        validate_current_nexus_effect_peer_v1_transcript(&transcript, &verifier).unwrap();
+    }
+
+    #[test]
+    fn crash_receipt_must_name_the_complete_live_legacy_cohort() {
+        let mut chain = ReceiptChain::default();
+        let config = config();
+        let mut transcript = vec![initialize_exchange(&mut chain, 1, config)];
+        transcript.push(register_exchange(&mut chain, 2, 50, 100, false, 1));
+        transcript.push(register_exchange(&mut chain, 3, 60, 101, false, 1));
+        transcript.push(chain.success(
+            request(
+                4,
+                current::PeerCommand::CrashService(current::CrashService {
+                    supervisor_id: 11,
+                    supervisor_generation: 1,
+                    binding_epoch: 1,
+                }),
+            ),
+            current::NativeReceiptPayload::ServiceCrashed(current::ServiceCrashedPayload {
+                scope_id: 10,
+                scope_generation: 1,
+                supervisor_id: 11,
+                supervisor_generation: 1,
+                previous_binding_epoch: 1,
+                crashed_binding_epoch: 2,
+                cohort: vec![current::CrashedEffectPayload {
+                    client_effect: 50,
+                    native_effect_id: 100,
+                    native_effect_generation: 1,
+                    binding_epoch: 1,
+                }],
+            }),
+        ));
+        transcript.push(chain.success(
+            request(
+                5,
+                current::PeerCommand::RebindService(current::RebindService {
+                    crashed_binding_epoch: 2,
+                    replacement_supervisor_id: 13,
+                    replacement_supervisor_generation: 2,
+                }),
+            ),
+            current::NativeReceiptPayload::ServiceRebound(current::ServiceReboundPayload {
+                scope_id: 10,
+                scope_generation: 1,
+                supervisor_id: 13,
+                supervisor_generation: 2,
+                binding_epoch: 2,
+                adopted: vec![current::AdoptedEffectPayload {
+                    client_effect: 50,
+                    native_effect_id: 100,
+                    native_effect_generation: 1,
+                    previous_binding_epoch: 1,
+                    binding_epoch: 2,
+                }],
+                recovery_remaining: 0,
+            }),
+        ));
+        assert_invalid_contains(&transcript, "complete live LEGACY recovery cohort");
+
+        let mut exact = transcript[..3].to_vec();
+        let mut chain = ReceiptChain::from_transcript(&exact);
+        exact.push(chain.success(
+            request(
+                40,
+                current::PeerCommand::CrashService(current::CrashService {
+                    supervisor_id: 11,
+                    supervisor_generation: 1,
+                    binding_epoch: 1,
+                }),
+            ),
+            current::NativeReceiptPayload::ServiceCrashed(current::ServiceCrashedPayload {
+                scope_id: 10,
+                scope_generation: 1,
+                supervisor_id: 11,
+                supervisor_generation: 1,
+                previous_binding_epoch: 1,
+                crashed_binding_epoch: 2,
+                cohort: vec![
+                    current::CrashedEffectPayload {
+                        client_effect: 50,
+                        native_effect_id: 100,
+                        native_effect_generation: 1,
+                        binding_epoch: 1,
+                    },
+                    current::CrashedEffectPayload {
+                        client_effect: 60,
+                        native_effect_id: 101,
+                        native_effect_generation: 1,
+                        binding_epoch: 1,
+                    },
+                ],
+            }),
+        ));
+        validate_current_nexus_effect_peer_v1_transcript(&exact, &AllowOwnership).unwrap();
+
+        let mut reordered_crash = exact.clone();
+        mutate_payload(reordered_crash.last_mut().unwrap(), |payload| {
+            let current::NativeReceiptPayload::ServiceCrashed(value) = payload else {
+                panic!("crash payload")
+            };
+            value.cohort.swap(0, 1);
+        });
+        assert_invalid_contains(&reordered_crash, "complete live LEGACY recovery cohort");
+
+        let mut rebound = exact;
+        let mut chain = ReceiptChain::from_transcript(&rebound);
+        rebound.push(chain.success(
+            request(
+                41,
+                current::PeerCommand::RebindService(current::RebindService {
+                    crashed_binding_epoch: 2,
+                    replacement_supervisor_id: 13,
+                    replacement_supervisor_generation: 2,
+                }),
+            ),
+            current::NativeReceiptPayload::ServiceRebound(current::ServiceReboundPayload {
+                scope_id: 10,
+                scope_generation: 1,
+                supervisor_id: 13,
+                supervisor_generation: 2,
+                binding_epoch: 2,
+                adopted: vec![
+                    current::AdoptedEffectPayload {
+                        client_effect: 50,
+                        native_effect_id: 100,
+                        native_effect_generation: 1,
+                        previous_binding_epoch: 1,
+                        binding_epoch: 2,
+                    },
+                    current::AdoptedEffectPayload {
+                        client_effect: 60,
+                        native_effect_id: 101,
+                        native_effect_generation: 1,
+                        previous_binding_epoch: 1,
+                        binding_epoch: 2,
+                    },
+                ],
+                recovery_remaining: 0,
+            }),
+        ));
+        validate_current_nexus_effect_peer_v1_transcript(&rebound, &AllowOwnership).unwrap();
+
+        let mut reordered_rebind = rebound;
+        mutate_payload(reordered_rebind.last_mut().unwrap(), |payload| {
+            let current::NativeReceiptPayload::ServiceRebound(value) = payload else {
+                panic!("rebind payload")
+            };
+            value.adopted.swap(0, 1);
+        });
+        assert_invalid_contains(&reordered_rebind, "exactly the crash old-binding");
+    }
+
+    #[test]
+    fn terminal_publication_remains_in_freeze_cohort_until_ack() {
+        let mut chain = ReceiptChain::default();
+        let config = config();
+        let selector = current::EffectSelector { client_effect: 50, binding_epoch: 1 };
+        let mut transcript = vec![initialize_exchange(&mut chain, 1, config)];
+        transcript.push(register_exchange(&mut chain, 2, 50, 100, true, 1));
+        transcript.push(prepare_exchange(&mut chain, 3, selector));
+        transcript.push(commit_exchange(&mut chain, 4, 50, 100, 1, 9, 1));
+        transcript.push(complete_exchange(&mut chain, 5, 50, 1, 9, true));
+        let mut pending_freeze = freeze_payload(10, 1);
+        pending_freeze.cohort_size = 1;
+        pending_freeze.committed_at_freeze = 1;
+        pending_freeze.readiness = current::NativeReadiness::PublicationPending;
+        transcript.push(chain.success(
+            request(6, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(pending_freeze),
+        ));
+        let verifier = ExpectOwnership::new([NeutralOwnershipBranch::Prepare]);
+        validate_current_nexus_effect_peer_v1_transcript(&transcript, &verifier).unwrap();
+
+        let mut forged_ready = transcript.clone();
+        mutate_payload(forged_ready.last_mut().unwrap(), |payload| {
+            let current::NativeReceiptPayload::AdmissionFrozen(value) = payload else {
+                panic!("freeze payload")
+            };
+            value.readiness = current::NativeReadiness::ReadyToCommit;
+        });
+        assert_invalid_contains(&forged_ready, "freeze identity/context/cohort relationship");
+
+        transcript.push(chain.success(
+            request(7, current::PeerCommand::AcknowledgePublication(selector)),
+            current::NativeReceiptPayload::PublicationAcknowledged(selector),
+        ));
+        let mut ready_retry = pending_freeze;
+        ready_retry.readiness = current::NativeReadiness::ReadyToCommit;
+        transcript.push(chain.success(
+            request(8, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(ready_retry),
+        ));
+        let verifier = ExpectOwnership::new([
+            NeutralOwnershipBranch::Prepare,
+            NeutralOwnershipBranch::Prepare,
+        ]);
+        validate_current_nexus_effect_peer_v1_transcript(&transcript, &verifier).unwrap();
+
+        let mut after_abort = abort_transcript(false);
+        let mut chain = ReceiptChain::from_transcript(&after_abort);
+        after_abort.push(chain.success(
+            request(90, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(freeze_payload(10, 1)),
+        ));
+        assert_invalid_contains(&after_abort, "conflicts with existing handoff");
+    }
+
+    #[test]
+    fn zero_domain_revision_is_invalid_before_stale_binding_classification() {
+        let prefix = commit_transcript()[..5].to_vec();
+        let mut invalid_revision = prefix.clone();
+        let chain = ReceiptChain::from_transcript(&invalid_revision);
+        invalid_revision.push(chain.error(
+            request(
+                90,
+                current::PeerCommand::Commit(current::CommitEffect {
+                    client_effect: 60,
+                    binding_epoch: 1,
+                    result: 8,
+                    domain_revision: 0,
+                }),
+            ),
+            "invalid-request",
+        ));
+        validate_current_nexus_effect_peer_v1_transcript(&invalid_revision, &AllowOwnership)
+            .unwrap();
+
+        let mut forged_stale = prefix;
+        let chain = ReceiptChain::from_transcript(&forged_stale);
+        forged_stale.push(chain.error(
+            request(
+                91,
+                current::PeerCommand::Commit(current::CommitEffect {
+                    client_effect: 60,
+                    binding_epoch: 1,
+                    result: 8,
+                    domain_revision: 0,
+                }),
+            ),
+            "stale-binding",
+        ));
+        assert_invalid_contains(&forged_stale, "stale-binding response");
+    }
+
+    #[test]
+    fn closed_requires_an_exact_commit_close_transition_and_quiescent_state() {
+        let mut query_without_commit = abort_transcript(false)[..2].to_vec();
+        let mut chain = ReceiptChain::from_transcript(&query_without_commit);
+        query_without_commit.push(chain.success(
+            request(90, current::PeerCommand::Query),
+            current::NativeReceiptPayload::HandoffQuery(closed_progress(11, 0, 1)),
+        ));
+        assert_invalid_contains(&query_without_commit, "exact commit decision");
+
+        let mut live_close = committed_frozen_transcript();
+        let mut chain = ReceiptChain::from_transcript(&live_close);
+        live_close.push(chain.success(
+            request(90, current::PeerCommand::CloseStep(decision(10))),
+            current::NativeReceiptPayload::ClosureProgress(closed_progress(11, 0, 1)),
+        ));
+        assert_invalid_contains(&live_close, "exact terminal shape");
+
+        let mut closing = committed_frozen_transcript();
+        let mut chain = ReceiptChain::from_transcript(&closing);
+        closing.push(chain.success(
+            request(90, current::PeerCommand::CloseStep(decision(10))),
+            current::NativeReceiptPayload::ClosureProgress(closing_progress(
+                11,
+                Some(50),
+                false,
+                0,
+                0,
+            )),
+        ));
+        let verifier =
+            ExpectOwnership::new([NeutralOwnershipBranch::Prepare, NeutralOwnershipBranch::Commit]);
+        validate_current_nexus_effect_peer_v1_transcript(&closing, &verifier).unwrap();
+
+        let mut forged_query_close = closing.clone();
+        let mut chain = ReceiptChain::from_transcript(&forged_query_close);
+        forged_query_close.push(chain.success(
+            request(91, current::PeerCommand::Query),
+            current::NativeReceiptPayload::HandoffQuery(closed_progress(12, 0, 1)),
+        ));
+        assert_invalid_contains(&forged_query_close, "exact terminal shape");
+
+        let mut closed = closing.clone();
+        let mut chain = ReceiptChain::from_transcript(&closed);
+        closed.push(chain.success(
+            request(92, current::PeerCommand::CloseStep(decision(10))),
+            current::NativeReceiptPayload::ClosureProgress(closed_progress(12, 0, 1)),
+        ));
+        let verifier = ExpectOwnership::new([
+            NeutralOwnershipBranch::Prepare,
+            NeutralOwnershipBranch::Commit,
+            NeutralOwnershipBranch::Commit,
+        ]);
+        validate_current_nexus_effect_peer_v1_transcript(&closed, &verifier).unwrap();
+
+        let mut regressed = closed;
+        let mut chain = ReceiptChain::from_transcript(&regressed);
+        regressed.push(chain.success(
+            request(93, current::PeerCommand::Query),
+            current::NativeReceiptPayload::HandoffQuery(closing_progress(12, None, false, 0, 0)),
+        ));
+        assert_invalid_contains(&regressed, "regressed after Closed");
+    }
+
+    #[test]
+    fn close_step_decision_and_status_shapes_are_immutable_and_operation_exact() {
+        let mut closing = committed_frozen_transcript();
+        let mut chain = ReceiptChain::from_transcript(&closing);
+        closing.push(chain.success(
+            request(90, current::PeerCommand::CloseStep(decision(10))),
+            current::NativeReceiptPayload::ClosureProgress(closing_progress(
+                11,
+                Some(50),
+                false,
+                0,
+                0,
+            )),
+        ));
+        let mut conflicting = closing;
+        let mut chain = ReceiptChain::from_transcript(&conflicting);
+        let mut other_decision = decision(10);
+        other_decision.decision_position += 1;
+        conflicting.push(chain.success(
+            request(91, current::PeerCommand::CloseStep(other_decision)),
+            current::NativeReceiptPayload::ClosureProgress(closed_progress(12, 0, 1)),
+        ));
+        assert_invalid_contains(&conflicting, "ownership decision does not bind");
+
+        for progress in [
+            current::HandoffProgressPayload {
+                status: current::NativeHandoffStatus::Frozen,
+                readiness: Some(current::NativeReadiness::ReadyToCommit),
+                freeze_generation: 10,
+                scope_revision: 11,
+                authority_epoch: 7,
+                binding_epoch: 1,
+                live_effects: 0,
+                pending_publications: 0,
+                native_effect: None,
+                publication_pending: false,
+                terminal_manifest_digest: None,
+            },
+            current::HandoffProgressPayload {
+                status: current::NativeHandoffStatus::Aborted,
+                readiness: None,
+                freeze_generation: 10,
+                scope_revision: 11,
+                authority_epoch: 7,
+                binding_epoch: 1,
+                live_effects: 0,
+                pending_publications: 0,
+                native_effect: None,
+                publication_pending: false,
+                terminal_manifest_digest: None,
+            },
+            closing_progress(11, None, false, 0, 0),
+        ] {
+            let mut transcript = abort_transcript(false)[..2].to_vec();
+            let mut chain = ReceiptChain::from_transcript(&transcript);
+            transcript.push(chain.success(
+                request(90, current::PeerCommand::CloseStep(decision(10))),
+                current::NativeReceiptPayload::ClosureProgress(progress),
+            ));
+            assert_invalid(&transcript);
+        }
+
+        let mut after_commit = commit_transcript()[..12].to_vec();
+        let mut chain = ReceiptChain::from_transcript(&after_commit);
+        after_commit.push(chain.success(
+            request(94, current::PeerCommand::AbortUncommitted),
+            current::NativeReceiptPayload::UncommittedAborted(current::AbortProgressPayload {
+                aborted: 0,
+                publication_effects: vec![],
+                readiness: current::NativeReadiness::ReadyToCommit,
+            }),
+        ));
+        assert_invalid_contains(&after_commit, "ownership decision");
+    }
+
+    #[test]
+    fn abort_progress_consumes_the_exact_eligible_set_and_is_cumulative() {
+        let mut chain = ReceiptChain::default();
+        let config = config();
+        let mut prefix = vec![initialize_exchange(&mut chain, 1, config)];
+        prefix.push(register_exchange(&mut chain, 2, 50, 101, true, 1));
+        prefix.push(register_exchange(&mut chain, 3, 60, 100, false, 1));
+        let mut frozen = freeze_payload(10, 1);
+        frozen.cohort_size = 2;
+        frozen.readiness = current::NativeReadiness::NeedsAbort;
+        prefix.push(chain.success(
+            request(4, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(frozen),
+        ));
+
+        let exact_abort = current::AbortProgressPayload {
+            aborted: 2,
+            publication_effects: vec![50],
+            readiness: current::NativeReadiness::PublicationPending,
+        };
+        let mut transcript = prefix.clone();
+        transcript.push(chain.success(
+            request(5, current::PeerCommand::AbortUncommitted),
+            current::NativeReceiptPayload::UncommittedAborted(exact_abort.clone()),
+        ));
+        transcript.push(chain.success(
+            request(6, current::PeerCommand::AbortUncommitted),
+            current::NativeReceiptPayload::UncommittedAborted(current::AbortProgressPayload {
+                aborted: 0,
+                publication_effects: vec![],
+                readiness: current::NativeReadiness::PublicationPending,
+            }),
+        ));
+        let verifier = ExpectOwnership::new([NeutralOwnershipBranch::Prepare]);
+        validate_current_nexus_effect_peer_v1_transcript(&transcript, &verifier).unwrap();
+
+        for mutation in [
+            current::AbortProgressPayload { aborted: 1, ..exact_abort.clone() },
+            current::AbortProgressPayload { publication_effects: vec![60], ..exact_abort.clone() },
+            current::AbortProgressPayload {
+                readiness: current::NativeReadiness::ReadyToCommit,
+                ..exact_abort.clone()
+            },
+        ] {
+            let mut mutated = prefix.clone();
+            let mut chain = ReceiptChain::from_transcript(&mutated);
+            mutated.push(chain.success(
+                request(5, current::PeerCommand::AbortUncommitted),
+                current::NativeReceiptPayload::UncommittedAborted(mutation),
+            ));
+            assert_invalid(&mutated);
+        }
+    }
+
+    #[test]
+    fn committed_completion_and_publication_ack_are_valid_while_service_is_crashed() {
+        let mut chain = ReceiptChain::default();
+        let config = config();
+        let selector = current::EffectSelector { client_effect: 50, binding_epoch: 1 };
+        let mut transcript = vec![initialize_exchange(&mut chain, 1, config)];
+        transcript.push(register_exchange(&mut chain, 2, 50, 100, true, 1));
+        transcript.push(prepare_exchange(&mut chain, 3, selector));
+        transcript.push(commit_exchange(&mut chain, 4, 50, 100, 1, 9, 1));
+        transcript.push(chain.success(
+            request(
+                5,
+                current::PeerCommand::CrashService(current::CrashService {
+                    supervisor_id: 11,
+                    supervisor_generation: 1,
+                    binding_epoch: 1,
+                }),
+            ),
+            current::NativeReceiptPayload::ServiceCrashed(current::ServiceCrashedPayload {
+                scope_id: 10,
+                scope_generation: 1,
+                supervisor_id: 11,
+                supervisor_generation: 1,
+                previous_binding_epoch: 1,
+                crashed_binding_epoch: 2,
+                cohort: vec![current::CrashedEffectPayload {
+                    client_effect: 50,
+                    native_effect_id: 100,
+                    native_effect_generation: 1,
+                    binding_epoch: 1,
+                }],
+            }),
+        ));
+        transcript.push(complete_exchange(&mut chain, 6, 50, 2, 9, true));
+        let rebound_selector = current::EffectSelector { client_effect: 50, binding_epoch: 2 };
+        transcript.push(chain.success(
+            request(7, current::PeerCommand::AcknowledgePublication(rebound_selector)),
+            current::NativeReceiptPayload::PublicationAcknowledged(rebound_selector),
+        ));
+        transcript.push(chain.success(
+            request(8, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(freeze_payload(10, 2)),
+        ));
+        transcript.push(chain.success(
+            request(9, current::PeerCommand::Thaw(decision(10))),
+            current::NativeReceiptPayload::AdmissionThawed(current::ThawPayload {
+                handoff_id: 20,
+                freeze_generation: 10,
+                decision_position: 26,
+                source_recovery_required: true,
+            }),
+        ));
+        transcript.push(rebind_empty_exchange(&mut chain, 10, 2));
+        let verifier =
+            ExpectOwnership::new([NeutralOwnershipBranch::Prepare, NeutralOwnershipBranch::Abort]);
+        validate_current_nexus_effect_peer_v1_transcript(&transcript, &verifier).unwrap();
     }
 
     #[test]
@@ -1470,6 +2325,15 @@ mod tests {
             value.crashed_binding_epoch = 1;
         });
         assert_invalid(&no_advance);
+
+        let mut skipped_epoch = canonical[..4].to_vec();
+        mutate_payload(&mut skipped_epoch[3], |payload| {
+            let current::NativeReceiptPayload::ServiceCrashed(value) = payload else {
+                panic!("crash payload")
+            };
+            value.crashed_binding_epoch = 3;
+        });
+        assert_invalid(&skipped_epoch);
 
         let mut duplicate = canonical[..4].to_vec();
         mutate_payload(&mut duplicate[3], |payload| {
@@ -1882,29 +2746,230 @@ mod tests {
     fn abort_transcript(source_recovery_required: bool) -> Vec<CurrentEffectPeerV1RawExchange> {
         let mut chain = ReceiptChain::default();
         let config = config();
-        vec![
-            chain.success(
-                request(1, current::PeerCommand::Initialize(config)),
-                current::NativeReceiptPayload::Initialized(current::InitializedPayload {
-                    process_id: 1000,
-                    boot_incarnation: 1,
-                    config,
+        let mut transcript = vec![chain.success(
+            request(1, current::PeerCommand::Initialize(config)),
+            current::NativeReceiptPayload::Initialized(current::InitializedPayload {
+                process_id: 1000,
+                boot_incarnation: 1,
+                config,
+            }),
+        )];
+        let (freeze_request_id, binding_epoch) = if source_recovery_required {
+            transcript.push(chain.success(
+                request(
+                    2,
+                    current::PeerCommand::CrashService(current::CrashService {
+                        supervisor_id: 11,
+                        supervisor_generation: 1,
+                        binding_epoch: 1,
+                    }),
+                ),
+                current::NativeReceiptPayload::ServiceCrashed(current::ServiceCrashedPayload {
+                    scope_id: 10,
+                    scope_generation: 1,
+                    supervisor_id: 11,
+                    supervisor_generation: 1,
+                    previous_binding_epoch: 1,
+                    crashed_binding_epoch: 2,
+                    cohort: vec![],
+                }),
+            ));
+            (3, 2)
+        } else {
+            (2, 1)
+        };
+        transcript.push(chain.success(
+            request(freeze_request_id, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(freeze_payload(10, binding_epoch)),
+        ));
+        transcript.push(chain.success(
+            request(freeze_request_id + 1, current::PeerCommand::Thaw(decision(10))),
+            current::NativeReceiptPayload::AdmissionThawed(current::ThawPayload {
+                handoff_id: 20,
+                freeze_generation: 10,
+                decision_position: 26,
+                source_recovery_required,
+            }),
+        ));
+        if source_recovery_required {
+            transcript.push(chain.success(
+                request(
+                    freeze_request_id + 2,
+                    current::PeerCommand::RebindService(current::RebindService {
+                        crashed_binding_epoch: 2,
+                        replacement_supervisor_id: 13,
+                        replacement_supervisor_generation: 2,
+                    }),
+                ),
+                current::NativeReceiptPayload::ServiceRebound(current::ServiceReboundPayload {
+                    scope_id: 10,
+                    scope_generation: 1,
+                    supervisor_id: 13,
+                    supervisor_generation: 2,
+                    binding_epoch: 2,
+                    adopted: vec![],
+                    recovery_remaining: 0,
+                }),
+            ));
+        }
+        transcript
+    }
+
+    fn committed_frozen_transcript() -> Vec<CurrentEffectPeerV1RawExchange> {
+        let mut chain = ReceiptChain::default();
+        let config = config();
+        let selector = current::EffectSelector { client_effect: 50, binding_epoch: 1 };
+        let mut transcript = vec![initialize_exchange(&mut chain, 1, config)];
+        transcript.push(register_exchange(&mut chain, 2, 50, 100, false, 1));
+        transcript.push(prepare_exchange(&mut chain, 3, selector));
+        transcript.push(commit_exchange(&mut chain, 4, 50, 100, 1, 9, 1));
+        let mut frozen = freeze_payload(10, 1);
+        frozen.cohort_size = 1;
+        frozen.committed_at_freeze = 1;
+        transcript.push(chain.success(
+            request(5, current::PeerCommand::Freeze(prepare_intent())),
+            current::NativeReceiptPayload::AdmissionFrozen(frozen),
+        ));
+        transcript
+    }
+
+    fn initialize_exchange(
+        chain: &mut ReceiptChain,
+        request_id: u64,
+        config: current::PeerConfig,
+    ) -> CurrentEffectPeerV1RawExchange {
+        chain.success(
+            request(request_id, current::PeerCommand::Initialize(config)),
+            current::NativeReceiptPayload::Initialized(current::InitializedPayload {
+                process_id: 1000,
+                boot_incarnation: 1,
+                config,
+            }),
+        )
+    }
+
+    fn register_exchange(
+        chain: &mut ReceiptChain,
+        request_id: u64,
+        client_effect: u64,
+        native_effect_id: u64,
+        publication_required: bool,
+        binding_epoch: u64,
+    ) -> CurrentEffectPeerV1RawExchange {
+        chain.success(
+            request(
+                request_id,
+                current::PeerCommand::Register(current::RegisterEffect {
+                    client_effect,
+                    operation_class: 51,
+                    syscall_number: 52,
+                    syscall_arguments: [0; 6],
+                    credit_units: 1,
+                    publication_required,
                 }),
             ),
-            chain.success(
-                request(2, current::PeerCommand::Freeze(prepare_intent())),
-                current::NativeReceiptPayload::AdmissionFrozen(freeze_payload(10, 1)),
-            ),
-            chain.success(
-                request(3, current::PeerCommand::Thaw(decision(10))),
-                current::NativeReceiptPayload::AdmissionThawed(current::ThawPayload {
-                    handoff_id: 20,
-                    freeze_generation: 10,
-                    decision_position: 26,
-                    source_recovery_required,
+            current::NativeReceiptPayload::EffectRegistered(current::RegisteredPayload {
+                client_effect,
+                native_effect_id,
+                native_effect_generation: 1,
+                authority_epoch: 7,
+                binding_epoch,
+            }),
+        )
+    }
+
+    fn prepare_exchange(
+        chain: &mut ReceiptChain,
+        request_id: u64,
+        selector: current::EffectSelector,
+    ) -> CurrentEffectPeerV1RawExchange {
+        chain.success(
+            request(request_id, current::PeerCommand::Prepare(selector)),
+            current::NativeReceiptPayload::EffectPrepared(selector),
+        )
+    }
+
+    fn commit_exchange(
+        chain: &mut ReceiptChain,
+        request_id: u64,
+        client_effect: u64,
+        native_effect_id: u64,
+        binding_epoch: u64,
+        result: i64,
+        domain_revision: u64,
+    ) -> CurrentEffectPeerV1RawExchange {
+        chain.success(
+            request(
+                request_id,
+                current::PeerCommand::Commit(current::CommitEffect {
+                    client_effect,
+                    binding_epoch,
+                    result,
+                    domain_revision,
                 }),
             ),
-        ]
+            current::NativeReceiptPayload::EffectCommitted(current::CommittedPayload {
+                client_effect,
+                native_effect_id,
+                binding_epoch,
+                commit_sequence: 9,
+                result,
+                domain_revision,
+                registry_replay: false,
+            }),
+        )
+    }
+
+    fn complete_exchange(
+        chain: &mut ReceiptChain,
+        request_id: u64,
+        client_effect: u64,
+        binding_epoch: u64,
+        result: i64,
+        publication_pending: bool,
+    ) -> CurrentEffectPeerV1RawExchange {
+        chain.success(
+            request(
+                request_id,
+                current::PeerCommand::Complete(current::CompleteEffect {
+                    client_effect,
+                    binding_epoch,
+                    result,
+                }),
+            ),
+            current::NativeReceiptPayload::EffectCompleted(current::CompletedPayload {
+                client_effect,
+                binding_epoch,
+                terminal_sequence: 10,
+                publication_pending,
+            }),
+        )
+    }
+
+    fn rebind_empty_exchange(
+        chain: &mut ReceiptChain,
+        request_id: u64,
+        binding_epoch: u64,
+    ) -> CurrentEffectPeerV1RawExchange {
+        chain.success(
+            request(
+                request_id,
+                current::PeerCommand::RebindService(current::RebindService {
+                    crashed_binding_epoch: binding_epoch,
+                    replacement_supervisor_id: 13,
+                    replacement_supervisor_generation: 2,
+                }),
+            ),
+            current::NativeReceiptPayload::ServiceRebound(current::ServiceReboundPayload {
+                scope_id: 10,
+                scope_generation: 1,
+                supervisor_id: 13,
+                supervisor_generation: 2,
+                binding_epoch,
+                adopted: vec![],
+                recovery_remaining: 0,
+            }),
+        )
     }
 
     fn config() -> current::PeerConfig {
@@ -1984,6 +3049,28 @@ mod tests {
         }
     }
 
+    fn closing_progress(
+        scope_revision: u64,
+        native_effect: Option<u64>,
+        publication_pending: bool,
+        live_effects: usize,
+        pending_publications: usize,
+    ) -> current::HandoffProgressPayload {
+        current::HandoffProgressPayload {
+            status: current::NativeHandoffStatus::Closing,
+            readiness: None,
+            freeze_generation: 10,
+            scope_revision,
+            authority_epoch: 7,
+            binding_epoch: 1,
+            live_effects,
+            pending_publications,
+            native_effect,
+            publication_pending,
+            terminal_manifest_digest: None,
+        }
+    }
+
     fn request(request_id: u64, command: current::PeerCommand) -> current::PeerRequest {
         current::PeerRequest { schema: current::REQUEST_SCHEMA.to_owned(), request_id, command }
     }
@@ -1999,6 +3086,15 @@ mod tests {
         assert!(
             validate_current_nexus_effect_peer_v1_transcript(transcript, &AllowOwnership).is_err(),
             "mutated transcript unexpectedly validated",
+        );
+    }
+
+    fn assert_invalid_contains(transcript: &[CurrentEffectPeerV1RawExchange], detail: &str) {
+        let error = validate_current_nexus_effect_peer_v1_transcript(transcript, &AllowOwnership)
+            .expect_err("mutated transcript unexpectedly validated");
+        assert!(
+            error.to_string().contains(detail),
+            "expected error containing {detail:?}, observed {error}",
         );
     }
 

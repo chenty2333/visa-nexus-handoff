@@ -30,8 +30,9 @@ receipts. A 12-entry shape that retains the same upstream `.v1` schema IDs is
 not compatible with this mapping and must fail closed.
 
 Effect selectors for prepare, commit, complete, and publication acknowledgement
-carry the current `binding_epoch`. Crash names the active binding, advances it,
-and returns the exact old-binding recovery cohort. This recovery cohort is not
+carry the current `binding_epoch`. Crash names the active binding, advances it
+by exactly one epoch, and returns the complete live LEGACY old-binding recovery
+cohort. This recovery cohort is not
 the neutral handoff frozen cohort: crash/rebind can run without handoff freeze.
 Rebind consumes that crashed binding, adopts exactly the same native identities
 and generations under the new binding, and requires zero recovery members
@@ -86,7 +87,9 @@ therefore uses a source-derived, separately named current-v1 serde codec with
 second runtime JSON Schema engine. The historical 12-operation codec remains
 separate and unchanged. The source-derived codec retains the upstream
 `MPL-2.0` file license; the independently written transcript oracle remains
-under this repository's `Apache-2.0` license.
+under this repository's `Apache-2.0` license. The containing
+`joint-conformance` package declares `Apache-2.0 AND MPL-2.0`, and the
+MPL-2.0 text is retained at repository root.
 [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12) remains the
 preferred portable-schema format if Nexus later exports a schema and corpus;
 any such lane must declare its dialect and test a validator that implements the

@@ -92,6 +92,11 @@ cohort. Its version, source pins, and non-qualification boundary are normative;
 it does not retroactively change the historical mapping or evidence. See
 `docs/NEXUS-NATIVE-V1-ERRATUM.md`.
 
+This candidate maps the effect-peer JSON Lines process boundary only. The
+separate unpublished `nexus-portal-abi` portal-v2 preview is neither consumed by
+this mapping nor evidence of a kernel-wired provider backend. A later portal
+adapter requires its own exact-version refinement and process/kernel evidence.
+
 ## Qualification Levels
 
 ```text
