@@ -1,0 +1,246 @@
+schema = "visa-nexus-handoff.nexus-effect-peer-native-v1-refinement.v2"
+contract_id = "current-nexus-effect-peer-native-v1-to-neutral-wire-v1"
+status = "candidate-unqualified"
+mapping_kind = "version-bound-field-level-projection"
+
+[neutral_wire]
+schema = "visa-nexus-handoff.wire-contract.v1"
+sha256 = "29d9fff455b1697ef80959b22862668ca7e09c6bf077812362c265013daad040"
+role = "composition-contract-not-upstream-state-machine"
+
+[historical_refinement]
+schema = "visa-nexus-handoff.nexus-native-v1-refinement.v1"
+sha256 = "f054fa08d48b7eed8fef18c274a464f66443410e6698474ff721bfb1a6b5cbf5"
+status = "historical-self-contained-contract"
+operation_count = 12
+receipt_kind_count = 12
+supersession = "new-version-no-retroactive-rewrite"
+interpretation = "does-not-bind-current-nexus-effect-peer-freeze-contract"
+
+[nexus_wire]
+repository = "https://github.com/chenty2333/Nexus"
+freeze_introduced_revision = "cb773539401107efe7a7ad036b80ff40d8ec305c"
+source_revision = "a8c73f2f889825efa58e1fc43d9178ca06017882"
+source_tree = "0c0dc4f370d76a9ad0c87fe2141d74ac7de5316c"
+effect_peer_tree = "ddc462b4bd4ce80267c66bebeede14faf40d2da5"
+source_describe = "v0.1.0-46-ga8c73f2"
+release_status = "not-contained-in-a-Nexus-release-tag"
+freeze_contract_path = "status/effect-peer-native-v1.json"
+freeze_contract_sha256 = "d9bec4547eb0d09a081033e619bb16179c36d992db2b754659594831e21737d2"
+mirror_role = "byte-for-byte-source-lock-not-upstream-release-artifact"
+freeze_contract_schema = "nexus.effect-peer.wire-freeze.v1"
+freeze_contract_id = "nexus-effect-peer-native-v1"
+freeze_status = "frozen"
+protocol_major = 1
+request_schema = "nexus.effect-peer.request.v1"
+response_schema = "nexus.effect-peer.response.v1"
+receipt_schema = "nexus.effect-peer.native-receipt.v1"
+authentication_boundary = "sha256-integrity-only-not-authenticity"
+canonical_snapshot_sha256 = "036bfa21c9c1359755d9cf9a8223e39b7ea1d4793bf4fa948efbf75c9fa52b08"
+wire_source_sha256 = "bb28e9712e30a0c1812726ae6b5c520446c0540f7d37b7b1ed14a2a83d3fd97e"
+freeze_test_source_sha256 = "800687c20503c07470eef605387929bc9446bb69c3dd1c2cf1f7b473114a59a9"
+operation_count = 14
+receipt_kind_count = 14
+canonical_snapshot_recomputation = "requires-upstream-exported-corpus"
+
+[qualification]
+adapter_qualification = false
+ownership_truth_source = false
+native_authenticity = false
+canonical_snapshot_recomputed_by_neutral = false
+native_fixture_execution = false
+scope = "contract-shape-and-field-mapping-only"
+
+[[binding_rule]]
+native_fields = ["initialize.body.binding_epoch", "initialized.value.config.binding_epoch"]
+verified_mapping_context = "adapter-local-native-process-context"
+rule = "nonzero-seed-and-exact-echo"
+
+[[binding_rule]]
+native_fields = ["prepare.body.binding_epoch", "commit.body.binding_epoch", "complete.body.binding_epoch", "acknowledge-publication.body.binding_epoch"]
+verified_mapping_context = "adapter-local-effect-binding"
+rule = "exact-current-binding-stale-rejected-before-transition"
+
+[[binding_rule]]
+native_fields = ["effect-registered.value.binding_epoch", "effect-prepared.value.binding_epoch", "effect-committed.value.binding_epoch", "effect-completed.value.binding_epoch", "publication-acknowledged.value.binding_epoch"]
+verified_mapping_context = "adapter-local-effect-binding"
+rule = "exact-accepted-effect-binding"
+
+[[binding_rule]]
+native_fields = ["admission-frozen.value.binding_epoch", "closure-progress.value.binding_epoch", "handoff-query.value.binding_epoch"]
+verified_mapping_context = "adapter-local-freeze-progress-binding-context"
+rule = "exact-current-scope-binding"
+
+[[binding_rule]]
+native_fields = ["crash-service.body.binding_epoch", "service-crashed.value.previous_binding_epoch"]
+verified_mapping_context = "adapter-local-pre-crash-binding-context"
+rule = "exact-active-binding"
+
+[[binding_rule]]
+native_fields = ["service-crashed.value.crashed_binding_epoch", "rebind-service.body.crashed_binding_epoch", "service-rebound.value.binding_epoch"]
+verified_mapping_context = "adapter-local-rebound-binding-context"
+rule = "strictly-advanced-at-crash-and-stable-through-rebind"
+
+[[binding_rule]]
+native_fields = ["service-crashed.value.cohort[].binding_epoch", "service-rebound.value.adopted[].previous_binding_epoch"]
+verified_mapping_context = "adapter-local-pre-crash-effect-binding"
+rule = "exact-per-effect-old-binding"
+
+[[binding_rule]]
+native_fields = ["service-rebound.value.adopted[].binding_epoch", "service-rebound.value.binding_epoch"]
+verified_mapping_context = "adapter-local-adopted-effect-binding"
+rule = "exact-per-effect-adopted-binding"
+
+[[operation_mapping]]
+native = "initialize"
+projection_target = "adapter-local-process-context"
+result = "evidence-only"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "register"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "prepare"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only-current-binding"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "commit"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only-after-native-transition-current-binding"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "complete"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only-current-binding"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "acknowledge-publication"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only-current-binding"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "crash-service"
+projection_target = "adapter-local-binding-transition"
+result = "candidate-binding-fence-evidence-no-authority-receipt"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "rebind-service"
+projection_target = "adapter-local-binding-transition"
+result = "candidate-same-scope-adoption-evidence-no-authority-receipt"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "freeze"
+projection_target = "neutral-operation:effect-freeze"
+result = "candidate-admission-frozen-requires-neutral-manifest"
+ownership_input = "verified-prepare-intent"
+
+[[operation_mapping]]
+native = "abort-uncommitted"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only-never-authority"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "thaw"
+projection_target = "neutral-operation:effect-thaw"
+result = "candidate-admission-thawed-requires-verified-abort"
+ownership_input = "verified-ownership-abort"
+
+[[operation_mapping]]
+native = "close-step"
+projection_target = "neutral-operation:effect-close"
+result = "candidate-closing-or-closed-requires-verified-commit-and-neutral-manifest"
+ownership_input = "verified-ownership-commit"
+
+[[operation_mapping]]
+native = "query"
+projection_target = "adapter-local-observation"
+result = "observation-only-never-authority"
+ownership_input = "none"
+
+[[operation_mapping]]
+native = "shutdown"
+projection_target = "adapter-local-process-context"
+result = "evidence-only"
+ownership_input = "none"
+
+[[receipt_mapping]]
+native = "initialized"
+projection_target = "adapter-local-process-context"
+result = "evidence-only"
+
+[[receipt_mapping]]
+native = "effect-registered"
+projection_target = "adapter-local-effect-evidence"
+result = "candidate-native-effect-binding"
+
+[[receipt_mapping]]
+native = "effect-prepared"
+projection_target = "adapter-local-effect-evidence"
+result = "candidate-prepared-current-binding"
+
+[[receipt_mapping]]
+native = "effect-committed"
+projection_target = "adapter-local-effect-evidence"
+result = "candidate-committed-current-binding"
+
+[[receipt_mapping]]
+native = "effect-completed"
+projection_target = "adapter-local-effect-evidence"
+result = "candidate-kernel-terminal-current-binding-publication-may-remain"
+
+[[receipt_mapping]]
+native = "publication-acknowledged"
+projection_target = "adapter-local-effect-evidence"
+result = "candidate-publication-cleared-current-binding"
+
+[[receipt_mapping]]
+native = "service-crashed"
+projection_target = "adapter-local-verified-context"
+result = "candidate-binding-advance-and-frozen-cohort"
+
+[[receipt_mapping]]
+native = "service-rebound"
+projection_target = "adapter-local-verified-context"
+result = "candidate-exact-adoption-requires-zero-recovery-remaining"
+
+[[receipt_mapping]]
+native = "admission-frozen"
+projection_target = "neutral-receipt:nexus-freeze"
+result = "candidate-requires-neutral-manifest-and-context-recompute"
+
+[[receipt_mapping]]
+native = "uncommitted-aborted"
+projection_target = "adapter-local-effect-evidence"
+result = "evidence-only-never-authority"
+
+[[receipt_mapping]]
+native = "admission-thawed"
+projection_target = "neutral-receipt:nexus-thaw"
+result = "candidate-requires-verified-ownership-abort"
+
+[[receipt_mapping]]
+native = "closure-progress"
+projection_target = "neutral-receipt:closure-progress-or-closure"
+result = "candidate-requires-verified-ownership-commit-and-neutral-manifest"
+
+[[receipt_mapping]]
+native = "handoff-query"
+projection_target = "adapter-local-observation"
+result = "observation-only-never-authority"
+
+[[receipt_mapping]]
+native = "shutdown"
+projection_target = "adapter-local-process-context"
+result = "evidence-only"

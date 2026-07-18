@@ -1,6 +1,11 @@
 use std::{env, path::PathBuf, process::ExitCode};
 
-use joint_conformance::{PublicationMode, load_registry, publish_bundle, verify_bundle};
+use joint_conformance::{
+    ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_FREEZE_SHA256,
+    ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SHA256, PublicationMode,
+    load_nexus_effect_peer_native_v1_freeze, load_nexus_effect_peer_native_v1_refinement_v2,
+    load_registry, publish_bundle, verify_bundle,
+};
 
 fn main() -> ExitCode {
     match run() {
@@ -25,6 +30,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             );
             Ok(())
         }
+        [command] if command == "nexus-effect-peer-v1-mapping-v2" => {
+            let mapping = load_nexus_effect_peer_native_v1_refinement_v2()?;
+            let freeze = load_nexus_effect_peer_native_v1_freeze()?;
+            println!(
+                "mapping={} freeze={} operations={} receipts={} status={}",
+                ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SHA256,
+                ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_FREEZE_SHA256,
+                freeze.operations.len(),
+                freeze.receipt_kinds.len(),
+                mapping.status
+            );
+            Ok(())
+        }
         [command, artifact_root, formal_root] if command == "run" => {
             let repository_root = repository_root();
             publish_bundle(
@@ -40,10 +58,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!("joint handoff evidence verification: PASS {artifact_root}");
             Ok(())
         }
-        _ => Err(
-            "usage: joint-tool <registry|run ARTIFACT_ROOT FORMAL_LOG_ROOT|verify ARTIFACT_ROOT>"
-                .into(),
-        ),
+        _ => Err(concat!(
+            "usage: joint-tool <registry|nexus-effect-peer-v1-mapping-v2|",
+            "run ARTIFACT_ROOT FORMAL_LOG_ROOT|verify ARTIFACT_ROOT>"
+        )
+        .into()),
     }
 }
 
