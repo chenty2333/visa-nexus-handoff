@@ -97,7 +97,7 @@ generation, or freeze generation may advance where the operation permits it,
 but changing a signer incarnation requires abandoning that reservation and
 starting a new handoff.
 
-## Nexus Native v1 Projection
+## Historical Nexus Native v1 Projection
 
 `specs/joint-handoff/nexus-native-v1-refinement.toml` freezes the deterministic
 field-level projection from the Nexus native-v1 JSON Lines protocol into this
@@ -116,9 +116,29 @@ chain-bound observation.
 Native `NativePrepareIntent` and `NativeOwnershipDecision` values are projections
 of separately verified typed ownership receipts. A native query is observation
 only, and neither a query nor an integrity-only native checksum can mint an
-ownership decision or neutral authority receipt. Native-v1 retained status,
-service/process rebind, and process replacement do not satisfy the neutral
-recovery obligations; they fail closed and keep destination activation blocked.
+ownership decision or neutral authority receipt. In this historical
+self-contained contract, retained status, service/process rebind, and process
+replacement do not satisfy the neutral recovery obligations; they fail closed
+and keep destination activation blocked.
+
+## Current Nexus effect-peer native-v1 mapping v2
+
+The versioned candidate contract
+`specs/joint-handoff/nexus-effect-peer-native-v1-refinement-v2.toml` maps the
+current frozen Nexus effect-peer native-v1 into the same neutral wire v1. The
+mapping version is v2; the upstream wire remains native-v1. It pins Nexus
+revision `a8c73f2...`, the freeze contract, its canonical snapshot digest, and
+all 14 operation/receipt pairs. It includes exact binding-epoch rules plus
+same-scope service crash/rebind and adoption evidence.
+
+Those epochs and crash/rebind transitions remain adapter-local verification
+context. They gate later projections but do not add neutral operations or
+receipts to wire v1.
+
+The mapping remains unqualified because the neutral gate does not yet execute
+an upstream-exported canonical corpus or real adapter. The exact distinction
+and fail-closed supersession rule are recorded in
+`docs/NEXUS-NATIVE-V1-ERRATUM.md`.
 
 ## Freeze and Closure
 

@@ -57,7 +57,7 @@ transition, failure-atomic rejection, invariant, terminal state, and assertion.
 It does not trust pass booleans or classification counts. It is independent of
 publisher summaries, not an organizationally independent implementation.
 
-## Nexus Native v1 Lane
+## Historical Nexus Native v1 Lane
 
 The exact-file bundle includes
 `specs/joint-handoff/nexus-native-v1-refinement.toml` and its companion Markdown.
@@ -72,11 +72,27 @@ freeze context, exact replay, and failure-atomic request-ID conflict behavior.
 The bundle mutation test also replaces each native-v1 contract input before and
 after relocation and requires verification to fail closed.
 
-This lane proves only conformance to the frozen mapping. It does not qualify a
-Nexus adapter, authenticate the peer process, or make native receipts ownership
-truth. The normative service-rebind case and non-normative retained-tombstone
-recovery case remain unsupported by native v1; process replacement, retained
-status, timeout, and EOF therefore cannot produce a neutral authority receipt.
+This lane proves only conformance to its historical self-contained mapping. It
+does not qualify a Nexus adapter, authenticate the peer process, or make native
+receipts ownership truth. The normative service-rebind case and non-normative
+retained-tombstone recovery case remain unsupported by that historical
+contract; process replacement, retained status, timeout, and EOF therefore
+cannot produce a neutral authority receipt.
+
+## Current Nexus effect-peer native-v1 mapping v2 lane
+
+The normal Rust gate also loads the candidate v2 mapping and its byte-exact
+Nexus freeze-contract source lock. It verifies the neutral wire digest,
+historical-contract digest, Nexus source/tree/subtree pins, freeze-contract and
+canonical-snapshot digests, ordered 14-operation/receipt populations, and exact
+binding/crash/rebind mappings. Negative tests remove crash/rebind while keeping
+the upstream `.v1` schema IDs, mutate source and neutral digests, promote the
+qualification booleans, and add unknown fields; every mutation must fail.
+
+This lane is intentionally excluded from the historical Stage 0 evidence
+bundle and remains `candidate-unqualified`. The neutral repository does not yet
+receive an upstream-exported canonical corpus, so it pins but does not
+independently regenerate the Nexus snapshot digest or execute a real adapter.
 
 ## Bootstrap Receipt
 
