@@ -65,6 +65,13 @@ printf '%s\n' "$registry_digest" | grep -Eq '^[0-9a-f]{64}$' || {
     echo "joint-tool emitted an invalid registry summary: $registry_summary" >&2
     exit 2
 }
+mapping_summary=$(cargo run --locked -p joint-tool -- nexus-effect-peer-v1-mapping-v2)
+printf '%s\n' "$mapping_summary"
+printf '%s\n' "$mapping_summary" | grep -Eq \
+    '^mapping=[0-9a-f]{64} freeze=[0-9a-f]{64} operations=14 receipts=14 status=candidate-unqualified$' || {
+    echo "joint-tool emitted an invalid current Nexus mapping summary: $mapping_summary" >&2
+    exit 2
+}
 
 TLC_WORKERS=${TLC_WORKERS:-auto} \
     specs/joint-handoff/check.sh "$formal_root"
