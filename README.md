@@ -87,6 +87,9 @@ The bundled historical Nexus native-v1 refinement contract freezes an
 independently recomputable self-contained field mapping, not adapter
 qualification or ownership authority. The candidate mapping v2 separately
 binds the current frozen 14-operation Nexus effect-peer native-v1 to the
-unchanged neutral wire v1, including binding epochs and service crash/rebind.
-Neither mapping qualifies an adapter. See
+unchanged neutral wire v1. Its source-derived codec and local transcript oracle
+exercise strict request/response shapes, receipt chains, binding epochs,
+old-binding crash/rebind recovery cohorts, publication ACK ordering, and the
+external ownership-receipt boundary. It still does not execute the pinned Nexus
+process or qualify an adapter. See
 [NEXUS-NATIVE-V1-ERRATUM.md](docs/NEXUS-NATIVE-V1-ERRATUM.md).

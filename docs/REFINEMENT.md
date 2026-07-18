@@ -85,16 +85,19 @@ The candidate
 `specs/joint-handoff/nexus-effect-peer-native-v1-refinement-v2.toml` is the
 separate mapping from the current frozen Nexus effect-peer native-v1 into the
 unchanged neutral wire v1. It covers all 14 operations and receipts, including
-binding epochs and same-scope crash/rebind adoption. Its version, source pins,
-and non-qualification boundary are normative; it does not retroactively change
-the historical mapping or evidence. See `docs/NEXUS-NATIVE-V1-ERRATUM.md`.
+binding epochs and same-scope crash/rebind adoption. A separately named
+source-derived codec and local transcript oracle execute those relationships;
+the old-binding recovery cohort remains distinct from the neutral frozen
+cohort. Its version, source pins, and non-qualification boundary are normative;
+it does not retroactively change the historical mapping or evidence. See
+`docs/NEXUS-NATIVE-V1-ERRATUM.md`.
 
 ## Qualification Levels
 
 ```text
 neutral Stage 0 model/oracle passes
   != vISA adapter refined
-  != Nexus native-v1 field mapping verified
+  != upstream canonical corpus or pinned Nexus process executed
   != Nexus adapter refined
   != exact-SHA joint system cell
   != cross-host or confidential continuity

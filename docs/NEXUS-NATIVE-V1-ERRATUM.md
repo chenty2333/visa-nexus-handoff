@@ -29,6 +29,11 @@ digests. Current adapter work must use the v2 mapping and the codec for the
 current frozen Nexus source; it must not use the historical neutral wire mirror
 as if it were that codec.
 
+The current codec is deliberately crate-private and separately named. The
+digest- and cross-binding-verified mapping wrapper is the preferred public
+entry, while consumers submit raw frames to the current-v1 transcript verifier;
+raw parse helpers are crate-private and cannot substitute for the source lock.
+
 The byte-exact local freeze JSON is a source lock from Nexus revision
 `a8c73f2f889825efa58e1fc43d9178ca06017882`, not an upstream release artifact.
 That revision is 46 commits after Nexus `v0.1.0` and is not contained in a
@@ -56,7 +61,14 @@ context. They affect whether a later freeze, thaw, query, or closure projection
 is accepted; they do not add neutral operations, receipts, or a copied Nexus
 ledger to neutral wire v1.
 
+The service-crash cohort is specifically an old-binding recovery cohort, not
+the neutral frozen handoff cohort. Completion or close-step evidence with a
+pending publication cannot become final closure until a later exact publication
+ACK is observed. Freeze/thaw/close candidates also require the caller's external
+neutral ownership-receipt verifier; native fields never self-assert authority.
+
 This lane does not yet recompute the Nexus canonical snapshot independently.
 Nexus still needs to export its canonical corpus or stable generator. Therefore
 mapping v2 remains `candidate-unqualified` and cannot be cited as adapter
-qualification, native authenticity, or release evidence.
+qualification, native authenticity, upstream-process execution, or release
+evidence.
