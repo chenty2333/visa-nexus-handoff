@@ -5,7 +5,7 @@ use crate::{ConformanceError, Result, sha256};
 pub const NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SCHEMA: &str =
     "visa-nexus-handoff.nexus-effect-peer-native-v1-refinement.v2";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SHA256: &str =
-    "197e40c94fa872d9bec47bea1c942a8f3fcd29436aa3a1ac31d9566c915bc5ae";
+    "87f1a77fce19f5de7a01db14e3b7cf762042d8af5347eae92fc1c15a8c8d7ed4";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_FREEZE_SHA256: &str =
     "d9bec4547eb0d09a081033e619bb16179c36d992db2b754659594831e21737d2";
 
@@ -489,7 +489,7 @@ fn accepted_binding_rules() -> Vec<BindingRule> {
                 "service-rebound.value.binding_epoch",
             ],
             "adapter-local-rebound-binding-context",
-            "strictly-advanced-at-crash-and-stable-through-rebind",
+            "exact-next-epoch-at-crash-and-stable-through-rebind",
         ),
         binding_rule(
             &[

@@ -93,3 +93,12 @@ old-binding crash/rebind recovery cohorts, publication ACK ordering, and the
 external ownership-receipt boundary. It still does not execute the pinned Nexus
 process or qualify an adapter. See
 [NEXUS-NATIVE-V1-ERRATUM.md](docs/NEXUS-NATIVE-V1-ERRATUM.md).
+
+## Licensing
+
+Unless a file says otherwise, this repository is licensed under Apache-2.0.
+The source-derived current Nexus effect-peer codec at
+`crates/joint-conformance/src/nexus_native/current_effect_peer_wire_v1.rs`
+retains its upstream MPL-2.0 file license. The `joint-conformance` package
+therefore declares `Apache-2.0 AND MPL-2.0`; the complete MPL-2.0 text is
+retained in `LICENSE-MPL-2.0`.

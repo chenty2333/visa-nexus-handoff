@@ -81,7 +81,7 @@ rule = "exact-active-binding"
 [[binding_rule]]
 native_fields = ["service-crashed.value.crashed_binding_epoch", "rebind-service.body.crashed_binding_epoch", "service-rebound.value.binding_epoch"]
 verified_mapping_context = "adapter-local-rebound-binding-context"
-rule = "strictly-advanced-at-crash-and-stable-through-rebind"
+rule = "exact-next-epoch-at-crash-and-stable-through-rebind"
 
 [[binding_rule]]
 native_fields = ["service-crashed.value.cohort[].binding_epoch", "service-rebound.value.adopted[].previous_binding_epoch"]

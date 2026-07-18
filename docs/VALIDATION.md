@@ -88,16 +88,27 @@ canonical-snapshot digests, and ordered 14-operation/receipt populations. A
 separately named source-derived current-v1 codec and stateful local transcript
 oracle additionally check compact byte-exact JSON, strict fields, command to
 receipt pairing, contiguous digest chains, exact replay/conflict behavior,
-stale selectors, strictly advanced crash binding, exact old-binding recovery
-cohort adoption, publication ACK before closure, and externally verified
-ownership inputs. Semantic mutation receipts are re-digested so failures reach
-the intended relationship rather than stopping at a broken checksum.
+stale selectors, exact one-step crash binding advancement, complete old-binding
+recovery cohorts and exact adoption, publication ACK before closure, exact
+freeze-cohort readiness, operation-specific closure progress, and externally
+verified ownership inputs. Semantic mutation receipts are re-digested so
+failures reach the intended relationship rather than stopping at a broken
+checksum. The local fixture suite also distinguishes crash -> freeze -> thaw ->
+rebind from an invalid frozen rebind, checks exact thaw replay and immutable
+decisions, and accepts kernel completion/publication ACK while the user-space
+service remains crashed.
 
 This lane is intentionally excluded from the historical Stage 0 evidence
 bundle and remains `candidate-unqualified`. The neutral repository does not yet
 receive an upstream-exported canonical corpus, so it pins but does not
 independently regenerate the Nexus snapshot digest or execute the pinned Nexus
 process or a real adapter.
+
+The mapped layer is specifically the same-boot `nexus-effect-peer` JSON Lines
+process boundary. Nexus also contains an unpublished `nexus-portal-abi` v0.1.0
+crate for a bounded portal-v2 preview. That ABI is not an input to mapping v2,
+and its presence is not evidence that a kernel portal or provider backend is
+wired to it.
 
 ## Bootstrap Receipt
 
