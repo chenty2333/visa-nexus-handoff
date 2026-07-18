@@ -98,11 +98,20 @@ rebind from an invalid frozen rebind, checks exact thaw replay and immutable
 decisions, and accepts kernel completion/publication ACK while the user-space
 service remains crashed.
 
+Two raw producer captures from a separately executed Nexus process at exact
+revision `a8c73f2f889825efa58e1fc43d9178ca06017882` are also test-gated through
+the public transcript consumer. Their own SHA-256 locks cover Prepare
+idempotence under a new request ID and the first commit CloseStep advancing the
+reported authority epoch from 7 to 8. The close capture supplies and checks the
+full external Prepare and Commit ownership inputs; it does not replace them
+with native truth or copy the Nexus registry/ledger into this repository.
+
 This lane is intentionally excluded from the historical Stage 0 evidence
 bundle and remains `candidate-unqualified`. The neutral repository does not yet
 receive an upstream-exported canonical corpus, so it pins but does not
-independently regenerate the Nexus snapshot digest or execute the pinned Nexus
-process or a real adapter.
+independently regenerate the Nexus snapshot digest. The ordinary gate replays
+the checked-in producer bytes but does not execute or authenticate the pinned
+Nexus process or a real adapter.
 
 The mapped layer is specifically the same-boot `nexus-effect-peer` JSON Lines
 process boundary. Nexus also contains an unpublished `nexus-portal-abi` v0.1.0

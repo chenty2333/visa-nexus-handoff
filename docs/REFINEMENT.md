@@ -87,10 +87,12 @@ separate mapping from the current frozen Nexus effect-peer native-v1 into the
 unchanged neutral wire v1. It covers all 14 operations and receipts, including
 binding epochs and same-scope crash/rebind adoption. A separately named
 source-derived codec and local transcript oracle execute those relationships;
-the old-binding recovery cohort remains distinct from the neutral frozen
-cohort. Its version, source pins, and non-qualification boundary are normative;
-it does not retroactively change the historical mapping or evidence. See
-`docs/NEXUS-NATIVE-V1-ERRATUM.md`.
+SHA-pinned raw producer captures from the exact Nexus revision also exercise
+new-request-ID Prepare idempotence and the first commit-close authority
+advance. The old-binding recovery cohort remains distinct from the neutral
+frozen cohort. Its version, source pins, and non-qualification boundary are
+normative; it does not retroactively change the historical mapping or evidence.
+See `docs/NEXUS-NATIVE-V1-ERRATUM.md`.
 
 This candidate maps the effect-peer JSON Lines process boundary only. The
 separate unpublished `nexus-portal-abi` portal-v2 preview is neither consumed by

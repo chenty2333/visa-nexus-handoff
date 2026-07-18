@@ -79,6 +79,13 @@ completion and publication ACK can still consume their exact commit receipt or
 ticket while the user-space service is absent, removing terminal members from
 the later recovery cohort.
 
+Prepare is idempotent for the same active, uncommitted current-binding selector
+under a new request ID; this is not the cached-response rule for exact request
+replay. The first successful CloseStep carrying the verified commit decision
+advances authority by exactly one epoch, and its closure progress plus later
+queries report that successor. Repeating the same immutable close decision does
+not advance authority again.
+
 The frozen handoff cohort is the handoff-candidate index, not merely the live
 effect set: a terminal effect with publication pending remains in the cohort
 until its exact ACK. Repeated freeze preserves immutable freeze context while
@@ -93,3 +100,9 @@ Nexus still needs to export its canonical corpus or stable generator. Therefore
 mapping v2 remains `candidate-unqualified` and cannot be cited as adapter
 qualification, native authenticity, upstream-process execution, or release
 evidence.
+
+The regression suite does replay two SHA-pinned raw transcript prefixes that
+were captured from a separately executed process at the exact pinned Nexus
+revision: one for new-request-ID Prepare idempotence and one for the first
+commit-close authority advance. Those captures are producer/consumer evidence,
+not ordinary-gate execution or authentication of the upstream process.
