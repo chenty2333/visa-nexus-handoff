@@ -119,6 +119,7 @@ struct ValidationState {
     config: Option<current::PeerConfig>,
     boot_incarnation: Option<u64>,
     supervisor: Option<(u64, u64)>,
+    current_authority: Option<u64>,
     current_binding: Option<u64>,
     effects: BTreeMap<u64, EffectState>,
     native_effects: BTreeSet<(u64, u64)>,
@@ -465,11 +466,10 @@ fn apply_success(
             require_active_effect(exchange, state, selector.client_effect, selector.binding_epoch)?;
             require_admission_open(exchange, state)?;
             let effect = &state.effects[&selector.client_effect];
-            if selector != value || effect.prepared || effect.committed.is_some() || effect.terminal
-            {
+            if selector != value || effect.committed.is_some() || effect.terminal {
                 return Err(failure(
                     exchange,
-                    "prepare receipt does not echo a newly registered effect selector",
+                    "prepare receipt does not echo a registered or idempotently prepared effect selector",
                 ));
             }
             state.effects.get_mut(&selector.client_effect).expect("required above").prepared = true;
@@ -589,6 +589,7 @@ fn validate_initialize(
     state.config = Some(config);
     state.boot_incarnation = Some(value.boot_incarnation);
     state.supervisor = Some((config.supervisor_id, config.supervisor_generation));
+    state.current_authority = Some(config.authority_epoch);
     state.current_binding = Some(config.binding_epoch);
     Ok(())
 }
@@ -1185,6 +1186,15 @@ fn validate_close_step(
             "close-step cannot return Frozen or Aborted after commit decision",
         ));
     }
+    if first_commit {
+        state.current_authority = Some(
+            state
+                .current_authority
+                .expect("initialized handoff has authority")
+                .checked_add(1)
+                .ok_or_else(|| failure(exchange, "close authority epoch overflow"))?,
+        );
+    }
     state.ownership_decision = Some((NeutralOwnershipBranch::Commit, decision));
     validate_progress(exchange, state, value, true)
 }
@@ -1195,7 +1205,7 @@ fn validate_progress(
     value: &current::HandoffProgressPayload,
     may_transition: bool,
 ) -> std::result::Result<(), ConformanceError> {
-    let config = require_session(exchange, state)?;
+    require_session(exchange, state)?;
     let (freeze_generation, frozen_scope_revision, cohort) = {
         let freeze = state
             .freeze
@@ -1204,7 +1214,7 @@ fn validate_progress(
         (freeze.freeze_generation, freeze.frozen_scope_revision, freeze.cohort_clients.clone())
     };
     if value.freeze_generation != freeze_generation
-        || value.authority_epoch != config.authority_epoch
+        || value.authority_epoch != state.current_authority.expect("session has authority")
         || value.binding_epoch != state.current_binding.expect("session has binding")
         || value.scope_revision < frozen_scope_revision
     {
@@ -1962,9 +1972,11 @@ mod tests {
     fn closed_requires_an_exact_commit_close_transition_and_quiescent_state() {
         let mut query_without_commit = abort_transcript(false)[..2].to_vec();
         let mut chain = ReceiptChain::from_transcript(&query_without_commit);
+        let mut forged_closed = closed_progress(11, 0, 1);
+        forged_closed.authority_epoch = 7;
         query_without_commit.push(chain.success(
             request(90, current::PeerCommand::Query),
-            current::NativeReceiptPayload::HandoffQuery(closed_progress(11, 0, 1)),
+            current::NativeReceiptPayload::HandoffQuery(forged_closed),
         ));
         assert_invalid_contains(&query_without_commit, "exact commit decision");
 
@@ -2469,7 +2481,7 @@ mod tests {
                 readiness: None,
                 freeze_generation: 10,
                 scope_revision: 11,
-                authority_epoch: 7,
+                authority_epoch: 8,
                 binding_epoch: 1,
                 live_effects: 0,
                 pending_publications: 1,
@@ -3039,7 +3051,7 @@ mod tests {
             readiness: None,
             freeze_generation: 10,
             scope_revision,
-            authority_epoch: 7,
+            authority_epoch: 8,
             binding_epoch,
             live_effects: 0,
             pending_publications,
@@ -3061,7 +3073,7 @@ mod tests {
             readiness: None,
             freeze_generation: 10,
             scope_revision,
-            authority_epoch: 7,
+            authority_epoch: 8,
             binding_epoch: 1,
             live_effects,
             pending_publications,

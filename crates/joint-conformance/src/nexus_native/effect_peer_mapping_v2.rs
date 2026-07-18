@@ -5,7 +5,7 @@ use crate::{ConformanceError, Result, sha256};
 pub const NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SCHEMA: &str =
     "visa-nexus-handoff.nexus-effect-peer-native-v1-refinement.v2";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SHA256: &str =
-    "87f1a77fce19f5de7a01db14e3b7cf762042d8af5347eae92fc1c15a8c8d7ed4";
+    "d8818a765662032ba6ef289cdf6917bbc1bc94574f114106ec61e76bd4ee09f6";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_FREEZE_SHA256: &str =
     "d9bec4547eb0d09a081033e619bb16179c36d992db2b754659594831e21737d2";
 
@@ -427,7 +427,7 @@ fn accepted_qualification() -> QualificationBoundary {
         source_derived_codec_validation: true,
         local_transcript_fixture_validation: true,
         upstream_native_fixture_execution: false,
-        scope: "source-derived-codec-and-local-transcript-oracle-only".into(),
+        scope: "source-derived-codec-local-oracle-and-pinned-producer-capture-replay-only".into(),
     }
 }
 
@@ -446,6 +446,17 @@ fn accepted_binding_rules() -> Vec<BindingRule> {
             &["initialize.body.binding_epoch", "initialized.value.config.binding_epoch"],
             "adapter-local-native-process-context",
             "nonzero-seed-and-exact-echo",
+        ),
+        binding_rule(
+            &[
+                "initialize.body.authority_epoch",
+                "initialized.value.config.authority_epoch",
+                "admission-frozen.value.authority_epoch",
+                "closure-progress.value.authority_epoch",
+                "handoff-query.value.authority_epoch",
+            ],
+            "adapter-local-scope-authority-context",
+            "nonzero-seed-stable-before-commit-close-and-exactly-one-successor-after-first-commit-close",
         ),
         binding_rule(
             &[
@@ -522,7 +533,12 @@ fn accepted_operation_mappings() -> Vec<OperationMappingV2> {
     [
         ("initialize", "adapter-local-process-context", "evidence-only", "none"),
         ("register", "adapter-local-effect-evidence", "evidence-only", "none"),
-        ("prepare", "adapter-local-effect-evidence", "evidence-only-current-binding", "none"),
+        (
+            "prepare",
+            "adapter-local-effect-evidence",
+            "evidence-only-current-binding-idempotent-for-active-uncommitted-selector",
+            "none",
+        ),
         (
             "commit",
             "adapter-local-effect-evidence",
@@ -589,7 +605,11 @@ fn accepted_receipt_mappings() -> Vec<ReceiptMappingV2> {
     [
         ("initialized", "adapter-local-process-context", "evidence-only"),
         ("effect-registered", "adapter-local-effect-evidence", "candidate-native-effect-binding"),
-        ("effect-prepared", "adapter-local-effect-evidence", "candidate-prepared-current-binding"),
+        (
+            "effect-prepared",
+            "adapter-local-effect-evidence",
+            "candidate-prepared-current-binding-idempotent-new-request-id",
+        ),
         (
             "effect-committed",
             "adapter-local-effect-evidence",

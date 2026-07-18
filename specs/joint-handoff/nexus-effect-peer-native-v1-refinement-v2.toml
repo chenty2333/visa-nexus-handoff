@@ -51,12 +51,17 @@ canonical_snapshot_recomputed_by_neutral = false
 source_derived_codec_validation = true
 local_transcript_fixture_validation = true
 upstream_native_fixture_execution = false
-scope = "source-derived-codec-and-local-transcript-oracle-only"
+scope = "source-derived-codec-local-oracle-and-pinned-producer-capture-replay-only"
 
 [[binding_rule]]
 native_fields = ["initialize.body.binding_epoch", "initialized.value.config.binding_epoch"]
 verified_mapping_context = "adapter-local-native-process-context"
 rule = "nonzero-seed-and-exact-echo"
+
+[[binding_rule]]
+native_fields = ["initialize.body.authority_epoch", "initialized.value.config.authority_epoch", "admission-frozen.value.authority_epoch", "closure-progress.value.authority_epoch", "handoff-query.value.authority_epoch"]
+verified_mapping_context = "adapter-local-scope-authority-context"
+rule = "nonzero-seed-stable-before-commit-close-and-exactly-one-successor-after-first-commit-close"
 
 [[binding_rule]]
 native_fields = ["prepare.body.binding_epoch", "commit.body.binding_epoch", "complete.body.binding_epoch", "acknowledge-publication.body.binding_epoch"]
@@ -108,7 +113,7 @@ ownership_input = "none"
 [[operation_mapping]]
 native = "prepare"
 projection_target = "adapter-local-effect-evidence"
-result = "evidence-only-current-binding"
+result = "evidence-only-current-binding-idempotent-for-active-uncommitted-selector"
 ownership_input = "none"
 
 [[operation_mapping]]
@@ -190,7 +195,7 @@ result = "candidate-native-effect-binding"
 [[receipt_mapping]]
 native = "effect-prepared"
 projection_target = "adapter-local-effect-evidence"
-result = "candidate-prepared-current-binding"
+result = "candidate-prepared-current-binding-idempotent-new-request-id"
 
 [[receipt_mapping]]
 native = "effect-committed"

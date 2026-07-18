@@ -39,6 +39,13 @@ and generations under the new binding, and requires zero recovery members
 remaining. Scope identity and authority epoch do not change merely because the
 local service binding changes.
 
+Prepare is idempotent for the same active, uncommitted selector even when the
+retry uses a new request ID; this is distinct from exact request-ID replay of a
+cached response. The first successful commit CloseStep advances the scope
+authority epoch by exactly one, and all returned closure progress and later
+queries report that successor epoch. Repeated CloseStep calls for the same
+immutable decision do not advance authority again.
+
 `effect-completed` is kernel-terminal effect evidence only. It may still carry
 `publication_pending=true`; neutral closure cannot be inferred until the
 required publication acknowledgement and later closure evidence are verified.
@@ -65,11 +72,14 @@ This contract is `candidate-unqualified`:
 - `adapter_qualification=false`;
 - the source-derived current-v1 codec and locally generated positive/mutation
   transcripts are test-gated;
+- SHA-pinned raw producer captures from a separately executed exact-revision
+  Nexus process are replayed for new-request-ID Prepare idempotence and
+  commit-close authority advancement;
 - native SHA-256 chains provide integrity, not authenticity or freshness;
 - the neutral verifier pins but does not independently regenerate the Nexus
   canonical snapshot;
-- the neutral gate does not execute the upstream fixture generator, the pinned
-  Nexus process, or a real adapter; and
+- the ordinary neutral gate does not execute or authenticate the upstream
+  fixture generator, the pinned Nexus process, or a real adapter; and
 - process replacement, host reboot, retained device/tombstone recovery, and
   cross-host continuity remain outside this mapping.
 

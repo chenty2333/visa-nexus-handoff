@@ -90,8 +90,11 @@ binds the current frozen 14-operation Nexus effect-peer native-v1 to the
 unchanged neutral wire v1. Its source-derived codec and local transcript oracle
 exercise strict request/response shapes, receipt chains, binding epochs,
 old-binding crash/rebind recovery cohorts, publication ACK ordering, and the
-external ownership-receipt boundary. It still does not execute the pinned Nexus
-process or qualify an adapter. See
+external ownership-receipt boundary. SHA-pinned raw captures from a separately
+executed Nexus `a8c73f2` process additionally cover new-request-ID Prepare
+idempotence and the first commit-close authority-epoch advance. The ordinary
+gate replays those captured bytes; it does not execute or authenticate the
+pinned process and does not qualify an adapter. See
 [NEXUS-NATIVE-V1-ERRATUM.md](docs/NEXUS-NATIVE-V1-ERRATUM.md).
 
 ## Licensing

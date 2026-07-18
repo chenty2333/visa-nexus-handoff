@@ -91,6 +91,11 @@ fn exact_fourteen_operation_and_receipt_population_maps_crash_rebind_and_binding
         .flat_map(|rule| rule.native_fields.iter())
         .collect::<Vec<_>>();
     for required in [
+        "initialize.body.authority_epoch",
+        "initialized.value.config.authority_epoch",
+        "admission-frozen.value.authority_epoch",
+        "closure-progress.value.authority_epoch",
+        "handoff-query.value.authority_epoch",
         "prepare.body.binding_epoch",
         "commit.body.binding_epoch",
         "complete.body.binding_epoch",
@@ -104,6 +109,20 @@ fn exact_fourteen_operation_and_receipt_population_maps_crash_rebind_and_binding
     ] {
         assert!(bound_fields.iter().any(|field| field.as_str() == required));
     }
+
+    assert_eq!(
+        contract.operation("prepare").unwrap().result,
+        "evidence-only-current-binding-idempotent-for-active-uncommitted-selector"
+    );
+    assert_eq!(
+        contract.receipt("effect-prepared").unwrap().result,
+        "candidate-prepared-current-binding-idempotent-new-request-id"
+    );
+    assert!(contract.binding_rules.iter().any(|rule| {
+        rule.verified_mapping_context == "adapter-local-scope-authority-context"
+            && rule.rule
+                == "nonzero-seed-stable-before-commit-close-and-exactly-one-successor-after-first-commit-close"
+    }));
 }
 
 fn sha256(bytes: &[u8]) -> String {
