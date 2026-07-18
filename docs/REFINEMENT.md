@@ -64,9 +64,9 @@ they do not claim identical internal traces, terminal encodings, or adapter
 qualification. The supplemental post-commit retained-tombstone recovery case
 is a concrete extension and is non-normative to the 16-case abstract registry.
 
-The canonical `specs/joint-handoff/nexus-native-v1-refinement.toml` and its
-companion Markdown freeze a separate field-level projection from the Nexus
-native-v1 JSON Lines boundary. The verifier independently recomputes canonical
+The historical `specs/joint-handoff/nexus-native-v1-refinement.toml` and its
+companion Markdown freeze a self-contained field-level projection called
+native-v1 when it was accepted. Its verifier independently recomputes canonical
 request, payload, receipt, identity, and context digests from retained raw
 exchanges. Native finite `u64` bindings remain native bindings; neutral SHA-256
 digests are recomputed from retained neutral manifests rather than promoted from
@@ -76,10 +76,18 @@ This projection consumes externally verified ownership receipts. Native
 requests, responses, queries, and integrity-only receipt hashes cannot create an
 abort or commit decision, so the neutral artifact does not become an ownership
 truth source. The registry remains exactly 16 normative cases plus one
-non-normative supplemental case. Native v1 has no service-rebind operation or
-retained-tombstone recovery operation, and process replacement loses its
+non-normative supplemental case. That historical contract has no service-rebind
+or retained-tombstone recovery operation, and process replacement loses its
 in-memory Registry; those capabilities therefore fail closed and leave the
 adapter unqualified rather than deleting or silently passing their cases.
+
+The candidate
+`specs/joint-handoff/nexus-effect-peer-native-v1-refinement-v2.toml` is the
+separate mapping from the current frozen Nexus effect-peer native-v1 into the
+unchanged neutral wire v1. It covers all 14 operations and receipts, including
+binding epochs and same-scope crash/rebind adoption. Its version, source pins,
+and non-qualification boundary are normative; it does not retroactively change
+the historical mapping or evidence. See `docs/NEXUS-NATIVE-V1-ERRATUM.md`.
 
 ## Qualification Levels
 
