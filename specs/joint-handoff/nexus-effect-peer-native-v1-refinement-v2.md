@@ -41,7 +41,11 @@ local service binding changes.
 
 Prepare is idempotent for the same active, uncommitted selector even when the
 retry uses a new request ID; this is distinct from exact request-ID replay of a
-cached response. The first successful commit CloseStep advances the scope
+cached response. For each effect, the first successful commit retains its
+`result`, `domain_revision`, and `commit_sequence`. A later successful commit
+under a different request ID is accepted only when `registry_replay=true` and
+all three retained values match the first committed payload exactly. The first
+successful commit CloseStep advances the scope
 authority epoch by exactly one, and all returned closure progress and later
 queries report that successor epoch. Repeated CloseStep calls for the same
 immutable decision do not advance authority again.
