@@ -48,8 +48,10 @@ adapter_qualification = false
 ownership_truth_source = false
 native_authenticity = false
 canonical_snapshot_recomputed_by_neutral = false
-native_fixture_execution = false
-scope = "contract-shape-and-field-mapping-only"
+source_derived_codec_validation = true
+local_transcript_fixture_validation = true
+upstream_native_fixture_execution = false
+scope = "source-derived-codec-and-local-transcript-oracle-only"
 
 [[binding_rule]]
 native_fields = ["initialize.body.binding_epoch", "initialized.value.config.binding_epoch"]
@@ -208,7 +210,7 @@ result = "candidate-publication-cleared-current-binding"
 [[receipt_mapping]]
 native = "service-crashed"
 projection_target = "adapter-local-verified-context"
-result = "candidate-binding-advance-and-frozen-cohort"
+result = "candidate-binding-advance-and-old-binding-recovery-cohort"
 
 [[receipt_mapping]]
 native = "service-rebound"

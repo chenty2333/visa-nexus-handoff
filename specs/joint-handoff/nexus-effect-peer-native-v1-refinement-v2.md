@@ -31,14 +31,19 @@ not compatible with this mapping and must fail closed.
 
 Effect selectors for prepare, commit, complete, and publication acknowledgement
 carry the current `binding_epoch`. Crash names the active binding, advances it,
-and returns the exact old-binding cohort. Rebind consumes that crashed binding,
-adopts every returned effect under the new binding, and requires zero recovery
-members remaining. Scope identity and authority epoch do not change merely
-because the local service binding changes.
+and returns the exact old-binding recovery cohort. This recovery cohort is not
+the neutral handoff frozen cohort: crash/rebind can run without handoff freeze.
+Rebind consumes that crashed binding, adopts exactly the same native identities
+and generations under the new binding, and requires zero recovery members
+remaining. Scope identity and authority epoch do not change merely because the
+local service binding changes.
 
 `effect-completed` is kernel-terminal effect evidence only. It may still carry
 `publication_pending=true`; neutral closure cannot be inferred until the
 required publication acknowledgement and later closure evidence are verified.
+`close-step` may itself stage a terminal effect with
+`publication_pending=true`; that ticket must likewise receive a later
+`acknowledge-publication` before `Closed` is accepted.
 
 Service crash/rebind records are binding and adoption evidence. They do not
 mint an ownership decision or neutral authority receipt. Mapping a freeze,
@@ -57,11 +62,13 @@ native relationships; local binding transitions only affect accept/reject.
 This contract is `candidate-unqualified`:
 
 - `adapter_qualification=false`;
+- the source-derived current-v1 codec and locally generated positive/mutation
+  transcripts are test-gated;
 - native SHA-256 chains provide integrity, not authenticity or freshness;
 - the neutral verifier pins but does not independently regenerate the Nexus
   canonical snapshot;
-- the neutral gate does not execute the upstream fixture generator or a real
-  adapter; and
+- the neutral gate does not execute the upstream fixture generator, the pinned
+  Nexus process, or a real adapter; and
 - process replacement, host reboot, retained device/tombstone recovery, and
   cross-host continuity remain outside this mapping.
 
@@ -74,8 +81,12 @@ not an adapter qualification receipt.
 
 The frozen upstream is already defined by strict Rust serde shapes, a canonical
 fixture generator, and an exact snapshot digest. The neutral executable oracle
-therefore reuses serde with `deny_unknown_fields` and the existing fixture-lock
-pattern instead of adding a second runtime JSON Schema engine.
+therefore uses a source-derived, separately named current-v1 serde codec with
+`deny_unknown_fields` and the existing fixture-lock pattern instead of adding a
+second runtime JSON Schema engine. The historical 12-operation codec remains
+separate and unchanged. The source-derived codec retains the upstream
+`MPL-2.0` file license; the independently written transcript oracle remains
+under this repository's `Apache-2.0` license.
 [JSON Schema Draft 2020-12](https://json-schema.org/draft/2020-12) remains the
 preferred portable-schema format if Nexus later exports a schema and corpus;
 any such lane must declare its dialect and test a validator that implements the

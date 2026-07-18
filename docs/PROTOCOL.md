@@ -131,13 +131,20 @@ revision `a8c73f2...`, the freeze contract, its canonical snapshot digest, and
 all 14 operation/receipt pairs. It includes exact binding-epoch rules plus
 same-scope service crash/rebind and adoption evidence.
 
+The executable local oracle uses a separately named source-derived current-v1
+codec. It validates byte-exact frames, receipt chaining, old-binding recovery
+cohort adoption, stale-binding rejection, and publication ACK before final
+closure. The crash recovery cohort is not the neutral frozen handoff cohort.
+Neutral freeze/thaw/close interpretation still requires an external verified
+ownership receipt and, where applicable, the neutral manifest.
+
 Those epochs and crash/rebind transitions remain adapter-local verification
 context. They gate later projections but do not add neutral operations or
 receipts to wire v1.
 
 The mapping remains unqualified because the neutral gate does not yet execute
-an upstream-exported canonical corpus or real adapter. The exact distinction
-and fail-closed supersession rule are recorded in
+an upstream-exported canonical corpus, the pinned Nexus process, or a real
+adapter. The exact distinction and fail-closed supersession rule are recorded in
 `docs/NEXUS-NATIVE-V1-ERRATUM.md`.
 
 ## Freeze and Closure

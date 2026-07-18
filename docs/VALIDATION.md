@@ -84,15 +84,20 @@ cannot produce a neutral authority receipt.
 The normal Rust gate also loads the candidate v2 mapping and its byte-exact
 Nexus freeze-contract source lock. It verifies the neutral wire digest,
 historical-contract digest, Nexus source/tree/subtree pins, freeze-contract and
-canonical-snapshot digests, ordered 14-operation/receipt populations, and exact
-binding/crash/rebind mappings. Negative tests remove crash/rebind while keeping
-the upstream `.v1` schema IDs, mutate source and neutral digests, promote the
-qualification booleans, and add unknown fields; every mutation must fail.
+canonical-snapshot digests, and ordered 14-operation/receipt populations. A
+separately named source-derived current-v1 codec and stateful local transcript
+oracle additionally check compact byte-exact JSON, strict fields, command to
+receipt pairing, contiguous digest chains, exact replay/conflict behavior,
+stale selectors, strictly advanced crash binding, exact old-binding recovery
+cohort adoption, publication ACK before closure, and externally verified
+ownership inputs. Semantic mutation receipts are re-digested so failures reach
+the intended relationship rather than stopping at a broken checksum.
 
 This lane is intentionally excluded from the historical Stage 0 evidence
 bundle and remains `candidate-unqualified`. The neutral repository does not yet
 receive an upstream-exported canonical corpus, so it pins but does not
-independently regenerate the Nexus snapshot digest or execute a real adapter.
+independently regenerate the Nexus snapshot digest or execute the pinned Nexus
+process or a real adapter.
 
 ## Bootstrap Receipt
 

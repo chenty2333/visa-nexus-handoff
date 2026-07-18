@@ -5,7 +5,7 @@ use crate::{ConformanceError, Result, sha256};
 pub const NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SCHEMA: &str =
     "visa-nexus-handoff.nexus-effect-peer-native-v1-refinement.v2";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_REFINEMENT_V2_SHA256: &str =
-    "7b5bc206f1d77e2cc58d3603ca8d01464684d0a203186a173fa0478d4fecb49b";
+    "197e40c94fa872d9bec47bea1c942a8f3fcd29436aa3a1ac31d9566c915bc5ae";
 pub const ACCEPTED_NEXUS_EFFECT_PEER_NATIVE_V1_FREEZE_SHA256: &str =
     "d9bec4547eb0d09a081033e619bb16179c36d992db2b754659594831e21737d2";
 
@@ -66,6 +66,25 @@ pub struct NexusEffectPeerNativeV1RefinementV2 {
     pub operation_mappings: Vec<OperationMappingV2>,
     #[serde(rename = "receipt_mapping")]
     pub receipt_mappings: Vec<ReceiptMappingV2>,
+}
+
+/// Source-locked mapping and freeze contract after digest and cross-binding
+/// verification. Raw parsers remain crate-private so callers cannot mistake a
+/// semantically parseable mutation for the pinned mapping.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedNexusEffectPeerMappingV2 {
+    contract: NexusEffectPeerNativeV1RefinementV2,
+    freeze: NexusEffectPeerNativeV1Freeze,
+}
+
+impl VerifiedNexusEffectPeerMappingV2 {
+    pub const fn contract(&self) -> &NexusEffectPeerNativeV1RefinementV2 {
+        &self.contract
+    }
+
+    pub const fn freeze(&self) -> &NexusEffectPeerNativeV1Freeze {
+        &self.freeze
+    }
 }
 
 impl NexusEffectPeerNativeV1RefinementV2 {
@@ -134,7 +153,9 @@ pub struct QualificationBoundary {
     pub ownership_truth_source: bool,
     pub native_authenticity: bool,
     pub canonical_snapshot_recomputed_by_neutral: bool,
-    pub native_fixture_execution: bool,
+    pub source_derived_codec_validation: bool,
+    pub local_transcript_fixture_validation: bool,
+    pub upstream_native_fixture_execution: bool,
     pub scope: String,
 }
 
@@ -193,6 +214,10 @@ pub struct NexusWireChangePolicy {
 
 pub fn load_nexus_effect_peer_native_v1_refinement_v2()
 -> Result<NexusEffectPeerNativeV1RefinementV2> {
+    Ok(load_verified_nexus_effect_peer_mapping_v2()?.contract)
+}
+
+pub fn load_verified_nexus_effect_peer_mapping_v2() -> Result<VerifiedNexusEffectPeerMappingV2> {
     crate::load_wire_contract()?;
     super::contract::load_nexus_native_v1_refinement()?;
     let observed = sha256(CONTRACT_BYTES);
@@ -205,10 +230,10 @@ pub fn load_nexus_effect_peer_native_v1_refinement_v2()
     let contract = parse_nexus_effect_peer_native_v1_refinement_v2(CONTRACT_BYTES)?;
     let freeze = load_nexus_effect_peer_native_v1_freeze()?;
     validate_cross_binding(&contract, &freeze)?;
-    Ok(contract)
+    Ok(VerifiedNexusEffectPeerMappingV2 { contract, freeze })
 }
 
-pub fn parse_nexus_effect_peer_native_v1_refinement_v2(
+pub(crate) fn parse_nexus_effect_peer_native_v1_refinement_v2(
     bytes: &[u8],
 ) -> Result<NexusEffectPeerNativeV1RefinementV2> {
     let text = std::str::from_utf8(bytes).map_err(|error| {
@@ -232,7 +257,7 @@ pub fn load_nexus_effect_peer_native_v1_freeze() -> Result<NexusEffectPeerNative
     parse_nexus_effect_peer_native_v1_freeze(FREEZE_BYTES)
 }
 
-pub fn parse_nexus_effect_peer_native_v1_freeze(
+pub(crate) fn parse_nexus_effect_peer_native_v1_freeze(
     bytes: &[u8],
 ) -> Result<NexusEffectPeerNativeV1Freeze> {
     let freeze: NexusEffectPeerNativeV1Freeze = serde_json::from_slice(bytes)?;
@@ -399,8 +424,10 @@ fn accepted_qualification() -> QualificationBoundary {
         ownership_truth_source: false,
         native_authenticity: false,
         canonical_snapshot_recomputed_by_neutral: false,
-        native_fixture_execution: false,
-        scope: "contract-shape-and-field-mapping-only".into(),
+        source_derived_codec_validation: true,
+        local_transcript_fixture_validation: true,
+        upstream_native_fixture_execution: false,
+        scope: "source-derived-codec-and-local-transcript-oracle-only".into(),
     }
 }
 
@@ -581,7 +608,7 @@ fn accepted_receipt_mappings() -> Vec<ReceiptMappingV2> {
         (
             "service-crashed",
             "adapter-local-verified-context",
-            "candidate-binding-advance-and-frozen-cohort",
+            "candidate-binding-advance-and-old-binding-recovery-cohort",
         ),
         (
             "service-rebound",
@@ -614,4 +641,89 @@ fn accepted_receipt_mappings() -> Vec<ReceiptMappingV2> {
         result: result.into(),
     })
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal_semantic_parser_rejects_twelve_operation_and_unknown_shapes() {
+        let mut old_contract = String::from_utf8(CONTRACT_BYTES.to_vec()).unwrap();
+        old_contract = remove_toml_mapping(old_contract, "operation_mapping", "crash-service");
+        old_contract = remove_toml_mapping(old_contract, "operation_mapping", "rebind-service");
+        assert!(parse_nexus_effect_peer_native_v1_refinement_v2(old_contract.as_bytes()).is_err());
+
+        let mut old_freeze: serde_json::Value = serde_json::from_slice(FREEZE_BYTES).unwrap();
+        old_freeze["operations"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|value| value != "crash-service" && value != "rebind-service");
+        old_freeze["receipt_kinds"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|value| value != "service-crashed" && value != "service-rebound");
+        assert!(
+            parse_nexus_effect_peer_native_v1_freeze(&serde_json::to_vec(&old_freeze).unwrap())
+                .is_err()
+        );
+
+        let freeze = String::from_utf8(FREEZE_BYTES.to_vec()).unwrap();
+        let unknown = freeze
+            .replace("\"protocol_major\": 1,", "\"protocol_major\": 1,\n  \"future_field\": true,");
+        assert!(parse_nexus_effect_peer_native_v1_freeze(unknown.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn internal_semantic_parser_rejects_version_mapping_and_qualification_drift() {
+        let contract = String::from_utf8(CONTRACT_BYTES.to_vec()).unwrap();
+        for changed in [
+            contract.replace(
+                "a8c73f2f889825efa58e1fc43d9178ca06017882",
+                "b8c73f2f889825efa58e1fc43d9178ca06017882",
+            ),
+            contract.replace(
+                "29d9fff455b1697ef80959b22862668ca7e09c6bf077812362c265013daad040",
+                "39d9fff455b1697ef80959b22862668ca7e09c6bf077812362c265013daad040",
+            ),
+            contract.replace(
+                "canonical_snapshot_recomputed_by_neutral = false",
+                "canonical_snapshot_recomputed_by_neutral = true",
+            ),
+            contract.replace("commit.body.binding_epoch", "commit.body.client_effect"),
+            contract.replace(
+                "candidate-binding-advance-and-old-binding-recovery-cohort",
+                "candidate-binding-advance-and-frozen-cohort",
+            ),
+            contract.replace(
+                "upstream_native_fixture_execution = false",
+                "upstream_native_fixture_execution = true",
+            ),
+            contract.replace(
+                "status = \"candidate-unqualified\"",
+                "status = \"candidate-unqualified\"\nfuture_field = true",
+            ),
+        ] {
+            assert!(parse_nexus_effect_peer_native_v1_refinement_v2(changed.as_bytes()).is_err());
+        }
+    }
+
+    fn remove_toml_mapping(mut input: String, table: &str, native: &str) -> String {
+        let marker = format!("\n[[{table}]]\n");
+        let mut cursor = 0;
+        while let Some(relative_start) = input[cursor..].find(&marker) {
+            let start = cursor + relative_start;
+            let body_start = start + marker.len();
+            let end = input[body_start..]
+                .find("\n[[")
+                .map_or(input.len(), |relative_end| body_start + relative_end);
+            let body = &input[body_start..end];
+            if body.contains(&format!("native = \"{native}\"")) {
+                input.replace_range(start..end, "");
+                return input;
+            }
+            cursor = end;
+        }
+        panic!("mapping {table}/{native} not found")
+    }
 }
